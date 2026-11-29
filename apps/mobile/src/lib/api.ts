@@ -56,6 +56,10 @@ export interface Profile {
   times_captured: number;
   survival_seconds: number;
   total_score: number;
+  /** v1.0.0 : XP cumulée (écrite uniquement par le serveur). */
+  xp?: number;
+  /** v1.0.0 : version des règles de sécurité acceptée (0 = jamais). */
+  safety_version?: number;
 }
 
 export type Role = "owner" | "admin" | "moderator" | "player";
@@ -87,6 +91,28 @@ export interface Achievement {
   threshold: number;
   progress: number;
   unlocked_at: number | null;
+  metric?: string;
+}
+
+/** Bilan personnel d'une partie terminée (get_my_game_result). */
+export interface MyGameResult {
+  xp: number;
+  counted: boolean;
+  total_xp: number;
+  xp_before: number;
+  stats: {
+    captures: number;
+    objectives: number;
+    extracted: boolean;
+    survival_seconds: number;
+    distance: number;
+    abilities_used: number;
+    score: number;
+    outcome: "win" | "loss" | "draw";
+    initial_team: Team;
+    final_status: string;
+  };
+  achievements: { key: string; name: string; description: string }[];
 }
 
 export interface ModeStats {
@@ -210,6 +236,8 @@ export const api = {
   reportPlayer: (target: string | null, category: string, message: string, game?: string | null, room?: string | null) =>
     rpc<{ id: string }>("report_player", { p_target: target, p_category: category, p_message: message, p_game: game ?? null, p_room: room ?? null }),
   achievements: () => rpc<Achievement[]>("get_my_achievements"),
+  myGameResult: (game: string) => rpc<MyGameResult | null>("get_my_game_result", { p_game: game }),
+  acceptSafetyRules: (version: number) => rpc<{ version: number; accepted_at: number }>("accept_safety_rules", { p_version: version }),
   myStats: () => rpc<{ streak: number; best_streak: number; objectives: number; by_mode: Record<string, ModeStats> }>("get_my_stats"),
   replay: (game: string) => rpc<ReplayData>("get_replay", { p_game: game }),
   spectator: (game: string) => rpc<SpectatorView>("get_spectator_view", { p_game: game }),

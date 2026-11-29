@@ -1,11 +1,13 @@
 /** Résultats : vainqueur, classement de la partie, chronologie. Positions brutes jamais affichées. */
-import { TEAM_LABEL, describeEvent, formatDuration, fromView, toAppError, type GameEvent, type GameState } from "@traque/shared";
+import { TEAM_LABEL, describeEvent, formatDuration, fromView, gameXpParts, levelFor, toAppError, type GameEvent, type GameState } from "@traque/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { Feather } from "@expo/vector-icons";
 import { View } from "react-native";
 import { Guard } from "../../../components/Guard";
+import { LevelBar } from "../../../components/LevelBar";
 import { Avatar, Button, Loading, Notice, Panel, Screen, SectionTitle, Stat, T, TeamTag } from "../../../components/ui";
-import { gameApi } from "../../../lib/api";
+import { api, gameApi, type MyGameResult } from "../../../lib/api";
 import { getSupabase } from "../../../lib/supabase";
 import { colors, space } from "../../../theme";
 
@@ -25,6 +27,8 @@ export default function Results() {
   const [s, setS] = useState<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [mineXp, setMineXp] = useState<MyGameResult | null>(null);
+  const [allEvents, setAllEvents] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -32,6 +36,7 @@ export default function Results() {
       try {
         const v = await gameApi.gameView(id);
         setS(fromView(v));
+        api.myGameResult(id).then(setMineXp).catch(() => undefined);
         const { data } = await getSupabase()!
           .from("game_events")
           .select("stream,sn,type,payload,created_at")
@@ -58,6 +63,10 @@ export default function Results() {
   }
   const w = s.game.winner === "hunter" || s.game.winner === "fugitive" ? s.game.winner : "draw";
   const mine = s.final?.find((f) => f.u === s.me.u);
+  const xpParts = mineXp ? gameXpParts({ ...mineXp.stats, counted: mineXp.counted }) : [];
+  const levelUp = mineXp && mineXp.xp > 0 ? levelFor(mineXp.xp_before + mineXp.xp) > levelFor(mineXp.xp_before) : false;
+  const HIGHLIGHTS = new Set(["capture", "extracted", "objective_claimed", "zone_shrink", "sos", "game_finished"]);
+  const shown = allEvents ? events : events.filter((e) => HIGHLIGHTS.has(e.t));
   return (
     <Guard>
       <Screen>
@@ -78,6 +87,40 @@ export default function Results() {
             </View>
           </Panel>
         ) : null}
+        {mineXp ? (
+          <Panel style={{ gap: space.sm }}>
+            <SectionTitle right={<T v="num" color={colors.volt} style={{ fontSize: 18 }}>{`+${mineXp.xp} XP`}</T>}>Votre bilan</SectionTitle>
+            {xpParts.length ? (
+              xpParts.map((p) => (
+                <View key={p.key} style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <T v="small" color={colors.ivory}>{p.label}</T>
+                  <T v="small" color={colors.fog}>{`+${p.xp}`}</T>
+                </View>
+              ))
+            ) : (
+              <T v="small">{mineXp.counted ? "Partie quittée avant la fin : aucune XP." : "Partie interrompue : elle ne compte pas."}</T>
+            )}
+            {levelUp ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <Feather name="chevrons-up" size={18} color={colors.volt} />
+                <T color={colors.volt}>{`Niveau ${levelFor(mineXp.xp_before + mineXp.xp)} atteint !`}</T>
+              </View>
+            ) : null}
+            <LevelBar xp={mineXp.total_xp} compact />
+            {mineXp.achievements.length ? (
+              <View style={{ gap: 4, paddingTop: space.sm }}>
+                <T v="label">Insignes débloqués</T>
+                {mineXp.achievements.map((a) => (
+                  <View key={a.key} style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                    <Feather name="award" size={16} color={colors.volt} />
+                    <T v="small" color={colors.ivory} style={{ flex: 1 }}>{`${a.name} — ${a.description}`}</T>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <T v="caption">{`${mineXp.stats.abilities_used} capacité${mineXp.stats.abilities_used > 1 ? "s" : ""} utilisée${mineXp.stats.abilities_used > 1 ? "s" : ""}${mineXp.stats.extracted ? " · extraction réussie" : ""}`}</T>
+          </Panel>
+        ) : null}
         <Panel style={{ gap: space.sm }}>
           <SectionTitle>Classement</SectionTitle>
           {s.final?.map((f, i) => (
@@ -92,8 +135,10 @@ export default function Results() {
         </Panel>
         {events.length ? (
           <Panel style={{ gap: space.sm }}>
-            <SectionTitle>Chronologie</SectionTitle>
-            {events.map((e) => {
+            <SectionTitle right={<Button label={allEvents ? "Temps forts" : "Tout"} small variant="ghost" onPress={() => setAllEvents(!allEvents)} />}>
+              {allEvents ? "Chronologie" : "Temps forts"}
+            </SectionTitle>
+            {shown.map((e) => {
               const line = describeEvent(e, s);
               return line ? <T key={`${e.s}:${e.sn}`} v="small" color={line.tone === "hunter" ? colors.hunter : colors.ivory}>{line.text}</T> : null;
             })}
@@ -103,7 +148,7 @@ export default function Results() {
         {s.game.config.replay?.enabled && s.game.ended_at && s.view.server_now - s.game.ended_at < 24 * 3600_000 ? (
           <Button label="Revoir la partie (replay 24 h)" icon="film" variant="secondary" onPress={() => router.push(`/game/${s.game.id}/replay`)} />
         ) : null}
-        <Button label="Mes succès et statistiques" icon="award" variant="ghost" onPress={() => router.push("/profile")} />
+        <Button label="Mes insignes et statistiques" icon="award" variant="ghost" onPress={() => router.push("/profile")} />
         <Button label="Retour au salon" onPress={() => router.replace(`/room/${s.view.room.id}`)} />
       </Screen>
     </Guard>

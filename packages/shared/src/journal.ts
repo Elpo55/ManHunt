@@ -28,9 +28,12 @@ const ADMIN_ACTION: Record<string, string> = {
 
 /** Libellés des succès (miroir de public.achievements, pour les notifications). */
 export const ACHIEVEMENT_NAME: Record<string, string> = {
-  first_game: "Premier pas", games_10: "Habitué", games_50: "Vétéran", first_win: "Première victoire", wins_10: "Gagneur",
-  streak_3: "Sur une lancée", first_capture: "Première capture", captures_25: "Traqueur", first_beacon: "Éclaireur",
-  beacons_20: "Cartographe", extracted: "Exfiltré", misterx_win: "Insaisissable", royale_win: "Dernier cercle",
+  first_game: "Premier pas", games_10: "Habitué", games_50: "Pilier", games_100: "Centurion",
+  first_win: "Première victoire", wins_10: "Gagneur", wins_25: "Conquérant", wins_50: "Stratège",
+  streak_3: "Sur une lancée", streak_5: "Implacable",
+  first_capture: "Première capture", captures_10: "Rabatteur", captures_25: "Traqueur", captures_100: "Prédateur",
+  first_beacon: "Premier relevé", beacons_20: "Cartographe", beacons_50: "Géomètre",
+  extracted: "Exfiltré", misterx_win: "Insaisissable", royale_win: "Dernier cercle",
 };
 
 export function describeEvent(ev: GameEvent, s: GameState): JournalLine | null {
@@ -121,6 +124,8 @@ export function describeEvent(ev: GameEvent, s: GameState): JournalLine | null {
       return { text: `Administration : ${ADMIN_ACTION[d.action] ?? d.action}${d.reason ? ` — ${d.reason}` : ""}.`, tone: "alert", notify: true };
     case "achievement":
       return { text: `Succès débloqué : ${ACHIEVEMENT_NAME[d.key] ?? d.key} !`, tone: "accent", notify: true };
+    case "level_up":
+      return { text: `Niveau ${d.level} atteint !`, tone: "accent", notify: true };
     case "game_finished": {
       const w = d.winner as Team | "draw";
       return { text: `${w === "draw" ? "Égalité" : `Victoire des ${TEAM_LABEL[w]}`} : ${REASON[d.reason] ?? d.reason}.`, tone: "accent", notify: true };

@@ -4,14 +4,14 @@
  */
 export const AVATAR_GLYPHS = ["orbit", "prism", "delta", "grid", "pulse", "ring", "shard", "cross"] as const;
 export const AVATAR_TINTS = {
-  azure: "#3D7BFF",
-  ice: "#7FB4FF",
-  steel: "#8A94A6",
-  ivory: "#E8E4DA",
-  ember: "#FF7A45",
-  mint: "#3DDC97",
-  violet: "#9B87F5",
-  gold: "#E5B45A",
+  azure: "#2FD6FF",
+  ice: "#9FE7FF",
+  steel: "#8A9A92",
+  ivory: "#E6EEE8",
+  ember: "#FF6B4A",
+  mint: "#3DFF8F",
+  violet: "#B69CFF",
+  gold: "#FFB547",
 } as const;
 
 export type AvatarGlyph = (typeof AVATAR_GLYPHS)[number];

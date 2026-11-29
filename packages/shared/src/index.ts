@@ -14,3 +14,5 @@ export * from "./map/provider";
 export * from "./map/style";
 export * from "./map/geocode";
 export * from "./next";
+export * from "./progression";
+export * from "./guide";

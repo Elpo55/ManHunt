@@ -2,12 +2,12 @@
 
 Application mobile **Android et iOS** de chasse géolocalisée entre amis : les **Chasseurs** poursuivent les **Fugitifs** dans le monde réel, sur une vraie carte OpenStreetMap, à partir de la position GPS de chaque joueur — partagée **uniquement pendant une partie, avec consentement explicite**, et arrondie avant d'être montrée aux autres.
 
-> Nom affiché réglable avec `EXPO_PUBLIC_APP_NAME` (défaut : « Manhunt »). Version courante : **0.6.0** (build 600).
+> Nom affiché réglable avec `EXPO_PUBLIC_APP_NAME` (défaut : « Manhunt »). Version courante : **1.0.0** (build 10000).
 
 ## Fonctionnalités
 
 - **Comptes** : invité (sans e-mail) ou e-mail ; liaison invité → e-mail ; session dans le trousseau sécurisé du téléphone.
-- **Salons privés** : code à 6 caractères, partage d'invitation (lien `traque://join?code=…`), présence en ligne, équipes (libres ou imposées), répartition aléatoire, exclusion/bannissement, transfert d'hôte.
+- **Salons privés** : code à 6 caractères, partage d'invitation (lien `manhunt://join?code=…`), présence en ligne, équipes (libres ou imposées), répartition aléatoire, exclusion/bannissement, transfert d'hôte.
 - **Zone de jeu réelle** : l'hôte cherche un lieu (OpenStreetMap) ou déplace la carte, règle le rayon (150 m – 3 km).
 - **Sécurité intégrée** : consignes affichées et **acceptation obligatoire** par chaque joueur (le serveur refuse de lancer sinon), bouton **Arrêt** toujours visible (fin immédiate du partage + effacement des positions), pause / fin immédiates par l'hôte, zone délimitée, aucune capture par contact physique.
 - **GPS réel** : autorisations expliquées, état du partage affiché en permanence (précision, signal perdu, hors ligne, arrière-plan), envoi périodique optimisé batterie, suivi en arrière-plan quand l'OS l'autorise (service de premier plan Android, mode « Toujours » iOS), repli au premier plan, arrêt automatique en fin de partie.

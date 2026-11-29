@@ -2,7 +2,7 @@
 
 Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] (à vérifier)` à contrôler · `[!]` bloqué (compte, paiement ou appareil requis).
 
-État au 20 novembre 2026 — **version 0.6.0 (build 600)**.
+État au 29 novembre 2026 — **version 1.0.0 (build 10000)**. Feuille de route : `docs/ROADMAP_1.0.0.md`.
 
 ---
 
@@ -10,7 +10,7 @@ Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] 
 
 - [x] Audit, sauvegardes (`v0.1.0-web`, branche `archive/web-real-world-map`), plan de migration (docs/MIGRATION_MOBILE_GPS.md).
 - [x] Monorepo : `packages/shared` (logique testée) + `apps/mobile` (Expo SDK 58, 19 écrans). Migrations serveur 0100 → 1020, **toutes appliquées au projet Supabase**.
-- [x] **Supabase configuré** (projet `ibyntjdoongvrvrieicn`, eu-west-1) : 9 migrations appliquées, 13 tables avec RLS, invité ON, confirmation e-mail OFF, limite invités 100/h/IP, Realtime privé + Presence, pg_cron (`pt-tick`, `pt-cleanup`).
+- [x] **Supabase configuré** (projet `ibyntjdoongvrvrieicn`, eu-west-1) : 15 migrations (0100 → 1050), tables avec RLS, invité ON, confirmation e-mail ON (code à 6 chiffres), limite invités 100/h/IP, Realtime privé + Presence, pg_cron (`pt-tick`, `pt-cleanup`).
 - [x] `apps/mobile/.env` rempli (URL, clé publique *anon*, `APP_BUNDLE_ID=com.elpo55.syceus`).
 - [x] v0.3.0 : audit complet et corrections (voir CHANGELOG.md), 85 tests automatisés **exécutés et réussis**, typage et lint propres.
 - [x] v0.3.1 : permissions Android superflues retirées, contrôles de livraison fiabilisés.
@@ -19,8 +19,10 @@ Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] 
 
 **Jamais réalisé à ce jour** : installation sur un téléphone, test GPS réel, partie à plusieurs appareils, build iOS. Ces étapes exigent vos appareils.
 
-## 0. Priorité : tester l'APK v0.4.0
-- [ ] Installer `releases/v0.6.0/Manhunt-v0.6.0.apk` (nouvelle interface tactique ; met à jour la v0.5.0 en conservant la session).
+## 0. Priorité : tester l'APK v1.0.0
+- [ ] Installer `releases/v1.0.0/Manhunt-v1.0.0.apk` (met à jour la v0.6.0 en conservant la session ; chaque joueur accepte les règles de sécurité au premier lancement).
+- [ ] Dérouler TESTING_GUIDE lignes 29 à 35 (onglets, premier lancement, règles, progression, lien `manhunt://`).
+- [ ] Une partie complète par mode (Classique, Infection, Mister X, Royale) avec au moins 2 téléphones.
 - [ ] Vérifier le clavier : connexion (mot de passe, code), suppression de compte, liaison d'e-mail, réglages d'administration.
 - [ ] Tester la création d'un compte e-mail (code reçu), « Mot de passe oublié », et Administration > Joueurs > fiche > « Corriger les statistiques ».
 - [x] Envoi des e-mails configuré (Gmail dédié, mot de passe d'application). Pour le révoquer : myaccount.google.com/apppasswords, puis me le dire.
@@ -52,8 +54,8 @@ Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] 
 - **Vérification** : `npx eas-cli whoami` affiche votre identifiant.
 
 ### 1.3 [x] GitHub (fait)
-- Dépôt **privé** https://github.com/Elpo55/ManHunt : branches `main` et `archive/web-real-world-map`, étiquette `v0.1.0-web`.
-- Vérifié : aucun `.env`, keystore ni APK dans le dépôt ni dans l'historique (les APK restent dans `releases/` sur ce PC).
+- Dépôt **public** https://github.com/Elpo55/ManHunt : branches `main` et `archive/web-real-world-map`, étiquettes de version, APK publiés en Releases GitHub.
+- Vérifié : aucun `.env` ni keystore dans le dépôt. Les APK livrés sont versionnés dans `releases/vX.Y.Z/` (limite GitHub : 100 Mo par fichier). `docs/reference/` reste en local (exclu par `.gitignore`).
 - Récupérer le projet ailleurs : `gh repo clone Elpo55/ManHunt` puis `npm install` et recréer `apps/mobile/.env` (valeurs dans `apps/mobile/.env.example` + tableau de bord Supabase).
 
 ### 1.4 [!] Apple Developer Program — **décision à prendre (99 $/an)**

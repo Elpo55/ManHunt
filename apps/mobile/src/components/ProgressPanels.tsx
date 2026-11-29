@@ -1,6 +1,6 @@
 /** Profil : succès (débloqués côté serveur), statistiques par mode, avis de modération. */
 import { Feather } from "@expo/vector-icons";
-import { MODE_LABEL, formatDuration, type GameMode } from "@traque/shared";
+import { MODE_LABEL, TIER_NAME, formatDuration, groupBadges, type GameMode } from "@traque/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
@@ -66,8 +66,30 @@ export function ProgressPanels() {
 
       {achievements ? (
         <Panel>
-          <SectionTitle>{`Succès (${unlocked}/${achievements.length})`}</SectionTitle>
-          {achievements.map((a) => {
+          <SectionTitle>{`Insignes (${unlocked}/${achievements.length})`}</SectionTitle>
+          {groupBadges(achievements).tracks.map((t) => (
+            <View key={t.metric} style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                <Feather name="award" size={18} color={t.reached ? colors.volt : colors.fog2} />
+                <T style={{ flex: 1 }}>{t.label}</T>
+                <T v="caption">{t.next ? `${Math.min(t.progress, t.next.threshold)}/${t.next.threshold}` : "Tous les paliers"}</T>
+              </View>
+              <View style={{ flexDirection: "row", gap: 4, paddingLeft: 30 }}>
+                {t.tiers.map((tier, i) => (
+                  <View
+                    key={tier.key}
+                    style={{ flex: 1, paddingVertical: 4, borderWidth: 1, borderRadius: 4, alignItems: "center", borderColor: tier.unlocked_at ? colors.volt : colors.line, backgroundColor: tier.unlocked_at ? colors.voltSoft : "transparent" }}
+                    accessibilityLabel={`${tier.name} : ${tier.description}${tier.unlocked_at ? ", obtenu" : ""}`}
+                  >
+                    <T v="caption" color={tier.unlocked_at ? colors.volt : colors.fog2} numberOfLines={1}>{TIER_NAME[i] ?? tier.name}</T>
+                  </View>
+                ))}
+              </View>
+              {t.next ? <T v="caption" style={{ paddingLeft: 30 }}>{`Prochain : ${t.next.name} — ${t.next.description}`}</T> : null}
+            </View>
+          ))}
+          <SectionTitle>Exploits</SectionTitle>
+          {groupBadges(achievements).feats.map((a) => {
             const done = !!a.unlocked_at;
             return (
               <View key={a.key} style={{ flexDirection: "row", gap: space.md, alignItems: "center", opacity: done ? 1 : 0.6 }}>

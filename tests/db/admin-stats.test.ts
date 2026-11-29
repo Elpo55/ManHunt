@@ -64,7 +64,8 @@ describe("fiche joueur et RGPD", () => {
     expect(d.profile.email_masked).toBe("jo*****@example.test");
     expect(JSON.stringify(d)).not.toContain("joueur@example.test");
     expect(JSON.stringify(d)).not.toMatch(/"lat"|"lng"/);
-    expect(d.achievements.length).toBe(13);
+    const [{ n }] = await db.sql<{ n: number }>(`select count(*)::int as n from public.achievements`);
+    expect(d.achievements.length).toBe(n);
     await expectRpcError(db.as(mod).rpc("admin_reveal_email", { p_user: p.id, p_reason: "Support" }), "E_FORBIDDEN");
     await expectRpcError(db.as(admin).rpc("admin_reveal_email", { p_user: p.id, p_reason: "" }), "E_REASON_REQUIRED");
     expect(await db.as(admin).rpc("admin_reveal_email", { p_user: p.id, p_reason: "Compte bloqué, demande du joueur" })).toBe("joueur@example.test");

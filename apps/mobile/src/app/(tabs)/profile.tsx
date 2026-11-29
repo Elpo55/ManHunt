@@ -1,16 +1,17 @@
 import { formatDuration, toAppError } from "@traque/shared";
-import { Stack, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, View } from "react-native";
-import { Guard } from "../components/Guard";
-import { ProfileForm } from "../components/ProfileForm";
-import { EmailCodeForm } from "../components/EmailCodeForm";
-import { ProgressPanels } from "../components/ProgressPanels";
-import { Button, Field, Input, Notice, Panel, Screen, SectionTitle, Stat, T, TeamTag } from "../components/ui";
-import { api } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { getSupabase } from "../lib/supabase";
-import { colors, space } from "../theme";
+import { Guard } from "../../components/Guard";
+import { ProfileForm } from "../../components/ProfileForm";
+import { EmailCodeForm } from "../../components/EmailCodeForm";
+import { LevelBar } from "../../components/LevelBar";
+import { ProgressPanels } from "../../components/ProgressPanels";
+import { Button, Field, Input, Notice, Panel, Screen, SectionTitle, Stat, T, TeamTag } from "../../components/ui";
+import { api } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { getSupabase } from "../../lib/supabase";
+import { colors, space } from "../../theme";
 
 interface Row {
   game_id: string;
@@ -49,10 +50,10 @@ export default function Profile() {
   return (
     <Guard>
       <Screen>
-        <Stack.Screen options={{ title: "Profil" }} />
         {p ? (
           <>
             <Panel>
+              <LevelBar xp={p.xp ?? 0} />
               <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: space.lg }}>
                 <Stat label="Parties" value={p.games_played} />
                 <Stat label="Victoires" value={p.wins} sub={p.games_played ? `${Math.round((100 * p.wins) / p.games_played)} %` : undefined} />

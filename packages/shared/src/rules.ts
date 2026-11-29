@@ -69,11 +69,11 @@ export const QUICK_LABEL: Record<string, string> = Object.fromEntries(QUICK_MESS
 
 /** Repères de carte d'équipe. */
 export const MARKER_KINDS: { kind: "enemy" | "danger" | "meet" | "objective" | "info"; label: string; color: string }[] = [
-  { kind: "enemy", label: "Adversaire vu", color: "#ff5a4e" },
-  { kind: "danger", label: "Danger", color: "#e8b14a" },
-  { kind: "meet", label: "Rendez-vous", color: "#4fd1a5" },
-  { kind: "objective", label: "Objectif", color: "#2f6bff" },
-  { kind: "info", label: "Info", color: "#ece8df" },
+  { kind: "enemy", label: "Adversaire vu", color: "#ff4d4d" },
+  { kind: "danger", label: "Danger", color: "#ffb547" },
+  { kind: "meet", label: "Rendez-vous", color: "#7cffb4" },
+  { kind: "objective", label: "Objectif", color: "#3dff8f" },
+  { kind: "info", label: "Info", color: "#e6eee8" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -143,15 +143,4 @@ export function formatDuration(seconds: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Consignes affichées et acceptées avant toute partie. */
-export const SAFETY_RULES: string[] = [
-  "Jouez uniquement dans des espaces publics où la présence est autorisée.",
-  "N'entrez jamais dans une propriété privée, un chantier ou une zone fermée.",
-  "Ne courez pas sur la chaussée ; respectez le code de la route et les feux.",
-  "Restez dans la zone de jeu affichée sur la carte.",
-  "Aucun contact physique n'est nécessaire : la capture se fait par proximité GPS.",
-  "Vous pouvez arrêter le partage de votre position à tout moment (bouton Arrêt).",
-  "Votre position n'est partagée que pendant la partie, avec ses seuls participants.",
-  "En cas de problème, utilisez le bouton SOS : la partie est suspendue pour tous.",
-  "En cas de danger réel, appelez les secours (112 en Europe) : Manhunt n'est pas un service d'urgence.",
-];
+// Consignes de sécurité : voir guide.ts (SAFETY_RULES, versionnées et acceptées côté serveur).

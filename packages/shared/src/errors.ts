@@ -87,6 +87,7 @@ const MESSAGES: Record<string, string> = {
   E_MARKER_OUTSIDE: "Repère trop loin de la zone de jeu.",
   E_GAME_NOT_FINISHED: "La partie n'est pas terminée.",
   E_INVALID_STATS: "Valeurs invalides ou incohérentes (aucune modification).",
+  E_SAFETY_RULES: "Lisez et acceptez les règles de sécurité avant de partager votre position.",
   E_CONFIRMATION_REQUIRED: "Tapez SUPPRIMER pour confirmer.",
   E_OWNER_CANNOT_DELETE: "Le propriétaire ne peut pas supprimer son compte (transférez d'abord le rôle).",
   E_IN_GAME: "Quittez d'abord la partie en cours.",

@@ -58,7 +58,8 @@ export default function RootLayout() {
               animationDuration: 220,
             }}
           >
-            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Accueil" }} />
+            <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
             <Stack.Screen name="game/[id]/index" options={{ headerShown: false, gestureEnabled: false }} />
           </Stack>
           </ActionSheetProvider>

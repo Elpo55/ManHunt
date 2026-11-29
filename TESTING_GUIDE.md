@@ -36,7 +36,7 @@ Installez `releases/vX.Y.Z/application-vX.Y.Z.apk` (DEPLOYMENT_GUIDE §0), puis 
 1. **Réglages** → « Version X.Y.Z (build N) » identique au dossier et au BUILD_REPORT.
 2. **Commencer → Jouer en invité** → pseudo → écran Localisation → Continuer → tableau de bord (pas de « Serveur non configuré »).
 3. **Mode avion** puis relance de l'application : écran « Connexion au serveur impossible » avec **Réessayer** (jamais de chargement infini) ; réseau rétabli → Réessayer fonctionne.
-4. Avec un second appareil : créer un salon, **Inviter** → le lien/code ; sur l'autre, déconnecté, ouvrir le lien `traque://join?code=…` → après connexion et pseudo, le salon s'ouvre directement.
+4. Avec un second appareil : créer un salon, **Inviter** → le lien/code ; sur l'autre, déconnecté, ouvrir le lien `manhunt://join?code=…` → après connexion et pseudo, le salon s'ouvre directement.
 5. Lobby (hôte) : toucher un joueur → menu avec **Chasseur / Fugitif / Sans équipe / Transmettre le rôle d'hôte / Exclure** (5 actions visibles sur Android).
 6. En partie : **bouton retour Android** → ouvre le menu de la partie (ne quitte pas l'écran) ; menu hôte : Pause / Terminer / Retour au salon / Fermer.
 7. En partie, badge GPS « Partagée · ±x m » stable (pas de « Position refusée par le serveur » en marchant normalement).
@@ -76,6 +76,13 @@ Notez pour chaque point : OK / KO + modèle du téléphone + version d'Android.
 | 26 | Suppression de compte | Profil > Vie privée > SUPPRIMER | Compte effacé, retour à l'accueil |
 | 27 | Clavier (v0.6.0) | Toucher chaque champ en bas d'écran (mot de passe, code, SUPPRIMER, motif admin, message SOS, code de capture) | Le champ reste visible au-dessus du clavier |
 | 28 | Interface tactique | Parcourir accueil, lobby, partie | Vert néon, Chasseurs rouges, Fugitifs cyan, carte avec grille, chargements animés |
+| 29 | Onglets (v1.0.0) | Accueil, Jouer, Profil, Réglages ; ouvrir un salon puis revenir | Barre d'onglets visible sur les 4 écrans, retour Android cohérent, masquée par le clavier |
+| 30 | Premier lancement (v1.0.0) | Nouveau compte invité, puis compte existant mis à jour depuis la v0.6.0 | Profil → règles de sécurité → autorisations ; un compte existant ne voit que l'étape « règles » |
+| 31 | Règles de sécurité exigées (v1.0.0) | Rejoindre un salon et cocher le partage de position | Accepté seulement après les règles (sinon message « Lisez et acceptez les règles de sécurité ») |
+| 32 | Écran Règles (v1.0.0) | Accueil > Règles, et hors connexion depuis la présentation | 4 onglets (Jeu, Modes, Capacités, Sécurité) lisibles |
+| 33 | Progression (v1.0.0) | Terminer une partie comptée | Débrief : +XP détaillée, niveau, insignes ; Accueil et Profil mis à jour ; notification « Niveau N atteint » si franchi |
+| 34 | Partie interrompue (v1.0.0) | L'hôte termine la partie | Débrief : « ne compte pas », aucune XP |
+| 35 | Lien d'invitation (v1.0.0) | Salon > Inviter, ouvrir le lien `manhunt://join?code=…` | Le salon s'ouvre ; le code seul fonctionne aussi |
 
 Notez OK / KO, le modèle et la version d'Android/iOS. iOS : suivez d'abord `GUIDE_INSTALLATION_IOS_POUR_TESTEUR.txt`.
 

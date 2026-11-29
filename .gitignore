@@ -57,3 +57,7 @@ apps/mobile/dist/
 # avec CHANGELOG.md et BUILD_REPORT.md de chaque version.
 *.jks
 *.keystore
+
+# Analyse de référence d'une application tierce : conservée en local uniquement (dépôt public).
+docs/reference/
+AUDIT_SUMMARY.md

@@ -1,7 +1,7 @@
 /** Garde d'accès : configuration serveur, session, profil complété. */
 import { Redirect, useGlobalSearchParams, usePathname } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { useAuth } from "../lib/auth";
+import { needsOnboarding, useAuth } from "../lib/auth";
 import { safeNext, withNext } from "@traque/shared";
 import { Button, Loading, Notice, Screen, T } from "./ui";
 
@@ -53,6 +53,6 @@ export function Guard({ children, requireProfile = true }: { children: ReactNode
   if (!ready) return <Loading label="Connexion au serveur" />;
   if (!session) return <Redirect href={withNext("/login", here)} />;
   if (!profile) return profileError ? <ProfileError /> : <Loading label="Chargement du profil" />;
-  if (requireProfile && !profile.username) return <Redirect href={withNext("/onboarding", here)} />;
+  if (requireProfile && needsOnboarding(profile)) return <Redirect href={withNext("/onboarding", here)} />;
   return <>{children}</>;
 }

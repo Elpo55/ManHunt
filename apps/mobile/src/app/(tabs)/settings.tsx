@@ -1,17 +1,17 @@
 import { toAppError } from "@traque/shared";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Linking, View } from "react-native";
-import { Guard } from "../components/Guard";
-import { Button, Notice, Panel, Screen, SectionTitle, T, Toggle, useToast } from "../components/ui";
-import { ROLE_LABEL, ROLE_RANK } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { APP_BUILD, APP_NAME, APP_VERSION, mapProvider } from "../lib/env";
-import { notificationPermission, requestNotificationPermission } from "../lib/notify";
-import { deleteOfflineArea, listOfflineAreas, offlineSupported, type OfflineArea } from "../lib/offline";
-import { NOTIFY_LABEL, useSettings, type NotifyCategory } from "../lib/settings";
-import { checkForRelease, fetchJsUpdate, reloadApp, runningUpdate } from "../lib/updates";
-import { space } from "../theme";
+import { Guard } from "../../components/Guard";
+import { Button, Notice, Panel, Screen, SectionTitle, T, Toggle, useToast } from "../../components/ui";
+import { ROLE_LABEL, ROLE_RANK } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { APP_BUILD, APP_NAME, APP_VERSION, mapProvider } from "../../lib/env";
+import { notificationPermission, requestNotificationPermission } from "../../lib/notify";
+import { deleteOfflineArea, listOfflineAreas, offlineSupported, type OfflineArea } from "../../lib/offline";
+import { NOTIFY_LABEL, useSettings, type NotifyCategory } from "../../lib/settings";
+import { checkForRelease, fetchJsUpdate, reloadApp, runningUpdate } from "../../lib/updates";
+import { space } from "../../theme";
 
 function NotificationsPanel() {
   const [settings, update] = useSettings();
@@ -141,7 +141,6 @@ export default function Settings() {
   return (
     <Guard>
       <Screen>
-        <Stack.Screen options={{ title: "Réglages" }} />
         <Panel>
           <SectionTitle>Jeu</SectionTitle>
           <Toggle label="Vibrations" description="Captures, alertes et impulsions radar." value={settings.haptics} onChange={(v) => update({ haptics: v })} />

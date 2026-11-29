@@ -41,7 +41,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: NAME,
   slug: "projet-traque",
-  scheme: "traque",
+  scheme: "manhunt",
   version: VERSION,
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -132,7 +132,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // inverse, ce plugin passe donc après et retire l'autorisation push (notifications
     // LOCALES uniquement ; signature possible avec un compte Apple gratuit).
     "./plugins/withoutPushEntitlement",
-    ["expo-notifications", { color: "#2F6BFF" }],
+    ["expo-notifications", { color: "#3DFF8F" }],
     "expo-updates",
   ],
   // EAS Update : actif seulement si le projet est relié à expo.dev (EAS_PROJECT_ID).

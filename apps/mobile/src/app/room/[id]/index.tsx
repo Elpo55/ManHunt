@@ -82,7 +82,7 @@ export default function Lobby() {
   const fgGranted = perms.state.foreground === "granted";
 
   const invite = async () => {
-    const link = `traque://join?code=${s.room.code}`;
+    const link = `manhunt://join?code=${s.room.code}`;
     await Share.share({ message: `Rejoins ma partie « ${s.room.name} » : code ${s.room.code}\n${link}` }).catch(() => undefined);
   };
 
@@ -192,11 +192,12 @@ export default function Lobby() {
             <View style={{ gap: space.sm, paddingTop: space.sm }}>
               <T v="heading">Consignes de sécurité</T>
               {SAFETY_RULES.map((r) => (
-                <View key={r} style={{ flexDirection: "row", gap: space.sm }}>
+                <View key={r.title} style={{ flexDirection: "row", gap: space.sm }}>
                   <Feather name="check" size={16} color={colors.fog} style={{ marginTop: 3 }} />
-                  <T v="small" color={colors.ivory} style={{ flex: 1 }}>{r}</T>
+                  <T v="small" color={colors.ivory} style={{ flex: 1 }}>{r.title}</T>
                 </View>
               ))}
+              <Button label="Détail des règles" small variant="ghost" icon="book-open" onPress={() => router.push("/rules")} />
             </View>
             {cfg.replay?.enabled ? (
               <T v="small">Replay activé : vos trajets (arrondis à 10 m) seront visibles par les participants pendant 24 h après la partie, puis effacés.</T>

@@ -29,7 +29,7 @@ releases/v0.3.0/
   BUILD_REPORT.md          (version, build, SHA-256, signature, permissions, vérifications)
 ```
 
-Depuis la v0.4.0 le fichier s'appelle `Manhunt-vX.Y.Z.apk`. Il refuse d'écraser un APK déjà livré : augmentez d'abord la version, et refuse aussi de compiler si le code de l'application n'est pas commité (l'APK correspond toujours à un commit). Prérequis : Android Studio (JDK intégré, `JAVA_HOME`), SDK Android (`ANDROID_HOME`) ; le NDK est téléchargé automatiquement au premier build.
+Depuis la v0.4.0 le fichier s'appelle `Manhunt-vX.Y.Z.apk`. Il refuse d'écraser un APK déjà livré : augmentez d'abord la version, et refuse aussi de compiler si le code de l'application n'est pas commité (l'APK correspond toujours à un commit). Prérequis : un **JDK 21** (Android Studio, ou Temurin 21 d'adoptium.net) désigné par `JAVA_HOME`, SDK Android (`ANDROID_HOME`) ; le NDK est téléchargé automatiquement au premier build. Si Android Studio est désinstallé, `JAVA_HOME` pointe vers un dossier absent et Gradle échoue (« JAVA_HOME is set to an invalid directory ») : installez un JDK 21 et corrigez la variable.
 
 Sous Windows, la compilation C++ dépasse la limite de 260 caractères :
 - le script compile dans une copie Git du commit à un chemin court, `C:/tqb` (modifiable : `TRAQUE_BUILD_DIR`), conservée entre deux builds (~7 min ensuite) ;

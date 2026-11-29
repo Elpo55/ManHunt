@@ -3,7 +3,7 @@
  * ou e-mail + mot de passe ; un invité peut lier un e-mail pour garder son profil.
  */
 import type { Session } from "@supabase/supabase-js";
-import { AppError, toAppError } from "@traque/shared";
+import { AppError, SAFETY_RULES_VERSION, toAppError } from "@traque/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Profile } from "./api";
 import { isConfigured } from "./env";
@@ -182,6 +182,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [ready, session, profile, profileError, loadProfile]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Premier lancement à (re)faire : pseudo manquant ou règles de sécurité pas encore acceptées dans leur version actuelle. */
+export function needsOnboarding(profile: Profile | null): boolean {
+  if (!profile) return false;
+  return !profile.username || (profile.safety_version ?? 0) < SAFETY_RULES_VERSION;
 }
 
 export function useAuth() {

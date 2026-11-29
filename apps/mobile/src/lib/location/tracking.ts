@@ -150,7 +150,7 @@ export function startTracking(gameId: string, intervalS: number, offsetMs: numbe
           foregroundService: {
             notificationTitle: "Partage de position actif",
             notificationBody: "Pendant la partie uniquement. Ouvrez l'application pour l'arrêter.",
-            notificationColor: "#2F6BFF",
+            notificationColor: "#3DFF8F",
             killServiceOnDestroy: true,
           },
         });

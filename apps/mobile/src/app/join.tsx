@@ -29,7 +29,7 @@ export default function Join() {
     }
   };
 
-  // Lien d'invitation traque://join?code=XXXXXX
+  // Lien d'invitation manhunt://join?code=XXXXXX
   useEffect(() => {
     if (!tried.current && params.code && CODE_RE.test(params.code.toUpperCase())) {
       tried.current = true;

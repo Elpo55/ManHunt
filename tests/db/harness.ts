@@ -8,6 +8,7 @@
  */
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
+import { SAFETY_RULES_VERSION } from "@shared/guide";
 import { join } from "node:path";
 
 const HERE = import.meta.dirname;
@@ -64,8 +65,8 @@ export class TestDb {
     return new Date(this.nowIso!);
   }
 
-  /** Crée un utilisateur (invité par défaut) avec un pseudo valide. */
-  async createUser(name: string, opts: { anonymous?: boolean } = {}): Promise<TestUser> {
+  /** Crée un utilisateur (invité par défaut) avec un pseudo valide, règles de sécurité acceptées sauf `acceptSafety: false`. */
+  async createUser(name: string, opts: { anonymous?: boolean; acceptSafety?: boolean } = {}): Promise<TestUser> {
     await this.pg.query("reset role");
     const r = await this.pg.query<{ id: string }>(
       `insert into auth.users (email, is_anonymous) values ($1, $2) returning id`,
@@ -73,6 +74,7 @@ export class TestDb {
     );
     const id = r.rows[0].id;
     await this.as({ id, name }).rpc("update_my_profile", { p_username: name, p_avatar: "orbit:azure" });
+    if (opts.acceptSafety !== false) await this.as({ id, name }).rpc("accept_safety_rules", { p_version: SAFETY_RULES_VERSION });
     return { id, name };
   }
 
