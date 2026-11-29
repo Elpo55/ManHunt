@@ -70,6 +70,7 @@ export default function AdminPlayer() {
             <Stat label="V / D / N" value={`${p.wins}/${p.losses}/${p.draws}`} />
             <Stat label="Captures" value={p.captures} />
             <Stat label="Survie" value={formatDuration(p.survival_seconds)} />
+            <Stat label="Niveau" value={p.level ?? 1} sub={`${p.xp ?? 0} XP`} />
           </View>
           <T v="small">{`Signalements le concernant : ${d.reports_against} (dont ${d.reports_open} ouverts)`}</T>
         </Panel>

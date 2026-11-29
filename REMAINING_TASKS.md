@@ -2,7 +2,7 @@
 
 Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] (à vérifier)` à contrôler · `[!]` bloqué (compte, paiement ou appareil requis).
 
-État au 29 novembre 2026 — **version 1.0.0 (build 10000)**. Feuille de route : `docs/ROADMAP_1.0.0.md`.
+État au 29 novembre 2026 — **version 1.1.0 (build 10100)**. Feuille de route : `docs/ROADMAP_1.0.0.md`.
 
 ---
 
@@ -20,7 +20,7 @@ Légende : `[ ]` à faire par vous · `[x]` fait par Claude (vérifié) · `[ ] 
 **Jamais réalisé à ce jour** : installation sur un téléphone, test GPS réel, partie à plusieurs appareils, build iOS. Ces étapes exigent vos appareils.
 
 ## 0. Priorité : tester l'APK v1.0.0
-- [ ] Installer `releases/v1.0.0/Manhunt-v1.0.0.apk` (met à jour la v0.6.0 en conservant la session ; chaque joueur accepte les règles de sécurité au premier lancement).
+- [ ] Installer `releases/v1.1.0/Manhunt-v1.1.0.apk` (met à jour la v0.6.0 en conservant la session ; chaque joueur accepte les règles de sécurité au premier lancement).
 - [ ] Dérouler TESTING_GUIDE lignes 29 à 35 (onglets, premier lancement, règles, progression, lien `manhunt://`).
 - [ ] Une partie complète par mode (Classique, Infection, Mister X, Royale) avec au moins 2 téléphones.
 - [ ] Vérifier le clavier : connexion (mot de passe, code), suppression de compte, liaison d'e-mail, réglages d'administration.

@@ -298,8 +298,12 @@ export const adminApi = {
     }),
   audit: (limit = 100) => rpc<AdminJson[]>("admin_audit_log", { p_limit: limit }),
   // v0.5.0 — propriétaire : corrections ; administrateur : e-mail complet (journalisé)
-  correctStats: (u: string, changes: Record<string, number>, reason: string) =>
-    rpc<{ before: Record<string, number>; after: Record<string, number> }>("admin_correct_stats", { p_user: u, p_changes: changes, p_reason: reason }),
+  correctStats: (u: string, changes: Record<string, number>, reason: string, force = false) =>
+    rpc<{ before: Record<string, number>; after: Record<string, number>; forced: boolean }>("admin_correct_stats", {
+      p_user: u, p_changes: changes, p_reason: reason, p_force: force,
+    }),
+  recomputeStats: (u: string, reason: string) =>
+    rpc<{ before: Record<string, number>; after: Record<string, number> }>("admin_recompute_stats", { p_user: u, p_reason: reason }),
   setAchievement: (u: string, key: string, unlocked: boolean, reason: string) =>
     rpc("admin_set_achievement", { p_user: u, p_key: key, p_unlocked: unlocked, p_reason: reason }),
   revealEmail: (u: string, reason: string) => rpc<string>("admin_reveal_email", { p_user: u, p_reason: reason }),

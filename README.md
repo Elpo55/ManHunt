@@ -2,7 +2,7 @@
 
 Application mobile **Android et iOS** de chasse géolocalisée entre amis : les **Chasseurs** poursuivent les **Fugitifs** dans le monde réel, sur une vraie carte OpenStreetMap, à partir de la position GPS de chaque joueur — partagée **uniquement pendant une partie, avec consentement explicite**, et arrondie avant d'être montrée aux autres.
 
-> Nom affiché réglable avec `EXPO_PUBLIC_APP_NAME` (défaut : « Manhunt »). Version courante : **1.0.0** (build 10000).
+> Nom affiché réglable avec `EXPO_PUBLIC_APP_NAME` (défaut : « Manhunt »). Version courante : **1.1.0** (build 10100).
 
 ## Fonctionnalités
 

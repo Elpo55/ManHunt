@@ -7,6 +7,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Redirect, Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ProfileError } from "../../components/Guard";
 import { Loading, type IconName } from "../../components/ui";
 import { Welcome } from "../../components/Welcome";
@@ -20,6 +21,10 @@ const icon = (name: IconName) =>
 
 export default function TabsLayout() {
   const { configured, ready, session, profile, profileError } = useAuth();
+  // Barre d'onglets au-dessus de la barre de navigation du téléphone (boutons, gestes, encoche),
+  // quelle que soit sa hauteur : bord à bord Android 15+, anciens Android, iPhone.
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 8);
   if (configured && !ready) return <Loading label="Connexion au serveur" />;
   if (!configured || !session) return <Welcome />;
   if (!profile) return profileError ? <ProfileError /> : <Loading label="Chargement du profil" />;
@@ -33,7 +38,15 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 20 },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.abyss },
-        tabBarStyle: { backgroundColor: colors.graphite, borderTopColor: colors.line, borderTopWidth: 1, height: undefined },
+        tabBarStyle: {
+          backgroundColor: colors.graphite,
+          borderTopColor: colors.line,
+          borderTopWidth: 1,
+          height: 58 + bottom,
+          paddingTop: 6,
+          paddingBottom: bottom,
+        },
+        tabBarItemStyle: { paddingVertical: 2 },
         tabBarActiveTintColor: colors.volt,
         tabBarInactiveTintColor: colors.fog2,
         tabBarLabelStyle: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1, textTransform: "uppercase" },

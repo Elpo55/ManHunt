@@ -97,7 +97,7 @@ describe("XP de fin de partie", () => {
     await expect(db.as(p).query(`update public.profiles set xp = 999999 where id = $1`, [p.id])).rejects.toThrow();
     await expect(db.as(p).query(`update public.game_statistics set xp = 999 where user_id = $1`, [p.id])).rejects.toThrow();
     const r = await db.as(owner).rpc<Json>("admin_correct_stats", { p_user: p.id, p_changes: { xp: 450 }, p_reason: "Partie perdue par le serveur" });
-    expect(r).toEqual({ before: { xp: 0 }, after: { xp: 450 } });
+    expect(r).toMatchObject({ before: { xp: 0 }, after: { xp: 450 }, forced: false });
     await expectRpcError(db.as(owner).rpc("admin_correct_stats", { p_user: p.id, p_changes: { xp: -5 }, p_reason: "Négatif" }), "E_INVALID_STATS");
   });
 
@@ -128,5 +128,69 @@ describe("règles de sécurité", () => {
     expect(prof.safety_version).toBe(SAFETY_RULES_VERSION);
     expect(prof.safety_accepted_at).not.toBeNull();
     await db.as(newbie).rpc("set_location_consent", { p_room: room_id, p_consent: true });
+  });
+});
+
+describe("contrôle complet des statistiques (propriétaire)", () => {
+  async function setup() {
+    const db = await TestDb.create();
+    const owner = await db.createUser("Owner");
+    const admin = await db.createUser("Admin");
+    const p = await db.createUser("Joueur");
+    await db.sql(`update public.profiles set role = 'owner' where id = $1`, [owner.id]);
+    await db.sql(`update public.profiles set role = 'admin' where id = $1`, [admin.id]);
+    return { db, owner, admin, p };
+  }
+
+  it("fiche joueur : XP et niveau visibles", async () => {
+    const { db, owner, p } = await setup();
+    await db.as(owner).rpc("admin_correct_stats", { p_user: p.id, p_changes: { xp: 1000 }, p_reason: "Niveau 5 offert" });
+    const d = await db.as(owner).rpc<Json>("admin_player_detail", { p_user: p.id });
+    expect(d.profile).toMatchObject({ xp: 1000, level: 5 });
+  });
+
+  it("valeurs incohérentes : refusées sauf si « forcer », et signalées dans le journal", async () => {
+    const { db, owner, admin, p } = await setup();
+    await expectRpcError(
+      db.as(owner).rpc("admin_correct_stats", { p_user: p.id, p_changes: { wins: 9 }, p_reason: "Incohérent" }),
+      "E_INVALID_STATS",
+    );
+    await expectRpcError(
+      db.as(admin).rpc("admin_correct_stats", { p_user: p.id, p_changes: { wins: 9 }, p_reason: "Admin", p_force: true }),
+      "E_FORBIDDEN",
+    );
+    const r = await db.as(owner).rpc<Json>("admin_correct_stats", { p_user: p.id, p_changes: { wins: 9, best_streak: 9 }, p_reason: "Forçage voulu", p_force: true });
+    expect(r).toMatchObject({ after: { wins: 9, best_streak: 9 }, forced: true });
+    const audit = await db.as(owner).rpc<Json[]>("admin_audit_log", { p_limit: 5 });
+    expect(audit[0]).toMatchObject({ action: "correct_stats", reason: "Forçage voulu" });
+    expect(audit[0].result.forced).toBe(true);
+    // Valeurs négatives ou décimales : toujours refusées, même en forçant.
+    await expectRpcError(
+      db.as(owner).rpc("admin_correct_stats", { p_user: p.id, p_changes: { xp: -1 }, p_reason: "Négatif", p_force: true }),
+      "E_INVALID_STATS",
+    );
+  });
+
+  it("recalcul depuis l'historique : statistiques, XP et séries", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 1, config: { capture_radius_m: 15 } });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [fu] = f.fugitives;
+    await place(f.db, f.gameId, h, 0, 0, 6);
+    await place(f.db, f.gameId, fu, 5, 5);
+    await f.db.as(h).rpc("attempt_capture", { p_game: f.gameId });
+    const owner = await f.db.createUser("Owner");
+    await f.db.sql(`update public.profiles set role = 'owner' where id = $1`, [owner.id]);
+    const [truth] = await f.db.sql<Json>(`select games_played, wins, captures, xp, win_streak, best_streak from public.profiles where id = $1`, [h.id]);
+    await f.db.as(owner).rpc("admin_correct_stats", {
+      p_user: h.id, p_changes: { games_played: 40, wins: 40, captures: 99, xp: 99999, win_streak: 40, best_streak: 40 }, p_reason: "Valeurs fausses", p_force: true,
+    });
+    await expectRpcError(f.db.as(h).rpc("admin_recompute_stats", { p_user: h.id, p_reason: "Pas propriétaire" }), "E_FORBIDDEN");
+    const r = await f.db.as(owner).rpc<Json>("admin_recompute_stats", { p_user: h.id, p_reason: "Retour aux vraies valeurs" });
+    expect(r.after).toMatchObject({ games_played: 1, wins: 1, captures: 1 });
+    const [after] = await f.db.sql<Json>(`select games_played, wins, captures, xp, win_streak, best_streak from public.profiles where id = $1`, [h.id]);
+    expect(after).toEqual(truth);
+    const audit = await f.db.as(owner).rpc<Json[]>("admin_audit_log", { p_limit: 5 });
+    expect(audit[0]).toMatchObject({ action: "recompute_stats", target_id: h.id });
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "projet-traque",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Jeu de traque géolocalisé multijoueur (Android / iOS) — monorepo.",
   "workspaces": [
