@@ -141,8 +141,13 @@ describe("modes de jeu", () => {
     expect(g0.zone_next.radius_m).toBe(400); // 500 × (1 − 0,6 × 1/3)
     expect(new Date(g0.zone_next_at).getTime() - new Date(g0.running_at).getTime()).toBe(450_000); // 1800 s / (3 + 1)
     expect((await events(f.db, f.gameId, "zone_next", "all")).length).toBe(1);
-    // Un Fugitif près du bord, hors de toute zone réduite possible.
-    await report(f.db, f.gameId, f.fugitives[0], 480, 0);
+    // Un Fugitif près du bord, du côté opposé au centre (tiré au hasard) de la prochaine zone :
+    // il en est forcément dehors (distance ≥ 480 m > 400 m).
+    const shiftE = (g0.zone_next.lng - ZONE.lng) * 111_320 * Math.cos((ZONE.lat * Math.PI) / 180);
+    const shiftS = -(g0.zone_next.lat - ZONE.lat) * 110_540;
+    const norm = Math.hypot(shiftE, shiftS) || 1;
+    const away = norm < 1 ? { e: 480, s: 0 } : { e: (-shiftE / norm) * 480, s: (-shiftS / norm) * 480 };
+    await report(f.db, f.gameId, f.fugitives[0], away.e, away.s);
     await report(f.db, f.gameId, f.fugitives[1], 0, 0);
     await advance(f, 451_000);
     const g1 = (await f.db.sql<Json>(`select zone_current, zone_stage from public.games where id = $1`, [f.gameId]))[0];
