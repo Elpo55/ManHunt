@@ -22,7 +22,7 @@ import {
   type LatLng,
   type Objective,
 } from "@traque/shared";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { mapProvider } from "../../lib/env";
 import { colors, space } from "../../theme";
@@ -48,6 +48,15 @@ export function PlacesEditor({ value, onChange, disabled }: { value: GameConfig;
   const [rdvLabel, setRdvLabel] = useState(value.rendezvous.set ? value.rendezvous.label : "Point de rendez-vous");
   const initial = useMemo(() => zoneBounds(value.zone, value.zone.radius_m, 0.25), []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch: Partial<GameConfig>) => onChange(normalizeConfig({ ...value, ...patch }));
+  // La zone a été déplacée (choix de zone au-dessus) : la carte la suit.
+  const zoneKey = `${value.zone.lat},${value.zone.lng},${value.zone.radius_m}`;
+  const firstKey = useRef(zoneKey);
+  useEffect(() => {
+    if (zoneKey === firstKey.current) return;
+    firstKey.current = zoneKey;
+    const b = zoneBounds(value.zone, value.zone.radius_m, 0.25);
+    camera.current?.fitBounds([b.sw[0], b.sw[1], b.ne[0], b.ne[1]], { duration: 500 });
+  }, [zoneKey, value.zone]);
   const z = value.zone;
   const ob = value.objectives;
 
@@ -191,7 +200,7 @@ export function PlacesEditor({ value, onChange, disabled }: { value: GameConfig;
 
       {tool === "forbidden" ? (
         <>
-          <T v="small">À l’intérieur d’une zone interdite (route, plan d’eau, chantier…), le joueur est « hors zone ». Dessinez-les vous-même : l’exclusion automatique des routes n’est pas disponible.</T>
+          <T v="small">À l’intérieur d’une zone interdite (route, plan d’eau, chantier…), le joueur est « hors zone ». Dessinez-les vous-même : cercle, ou forme libre point par point.</T>
           <Stepper label="Rayon" value={forbidRadius} min={BOUNDS.forbidden_radius_m.min} max={300} step={10} format={formatMeters} disabled={disabled} onChange={setForbidRadius} />
           <Button
             label={`Ajouter une zone interdite ici (${z.forbidden.length}/10)`}
@@ -200,6 +209,22 @@ export function PlacesEditor({ value, onChange, disabled }: { value: GameConfig;
             disabled={disabled || z.forbidden.length >= 10}
             onPress={() => set({ zone: { ...z, forbidden: [...z.forbidden, { kind: "circle", ...here, radius_m: forbidRadius, label: `Zone interdite ${z.forbidden.length + 1}` }] } })}
           />
+          <Button label={`Forme libre : ajouter un point ici (${draft.length})`} icon="plus" small variant="secondary" disabled={disabled || draft.length >= 20 || z.forbidden.length >= 10} onPress={() => setDraft([...draft, here])} />
+          {draft.length ? (
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              <Button label="Retirer le dernier point" small variant="ghost" style={{ flex: 1 }} onPress={() => setDraft(draft.slice(0, -1))} />
+              <Button
+                label="Valider la forme"
+                small
+                style={{ flex: 1 }}
+                disabled={draft.length < 3}
+                onPress={() => {
+                  set({ zone: { ...z, forbidden: [...z.forbidden, { kind: "polygon", points: draft, label: `Zone interdite ${z.forbidden.length + 1}` }] } });
+                  setDraft([]);
+                }}
+              />
+            </View>
+          ) : null}
           {z.forbidden.map((f, i) => (
             <View key={`${f.label}:${i}`} style={styles.row}>
               <T v="small" style={{ flex: 1 }} color={colors.ivory}>{f.label}{f.kind === "circle" ? ` · ${formatMeters(f.radius_m)}` : ""}</T>

@@ -1,6 +1,7 @@
 /** Saisie du motif d'une action d'administration (exigé et journalisé par le serveur). */
 import { useCallback, useRef, useState } from "react";
 import { Modal, View } from "react-native";
+import { useKeyboardHeight } from "../../lib/keyboard";
 import { colors, radius, space } from "../../theme";
 import { Button, Field, Input, T } from "../ui";
 
@@ -16,6 +17,7 @@ export function useReason() {
   const [req, setReq] = useState<Ask | null>(null);
   const [text, setText] = useState("");
   const resolver = useRef<((v: string | null) => void) | null>(null);
+  const kb = useKeyboardHeight();
 
   const ask = useCallback((a: Ask) => {
     setText("");
@@ -32,7 +34,7 @@ export function useReason() {
 
   const modal = (
     <Modal visible={!!req} transparent animationType="fade" onRequestClose={() => done(null)}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", padding: space.lg }}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", padding: space.lg, paddingBottom: space.lg + kb }}>
         <View style={{ backgroundColor: colors.graphite, borderRadius: radius.panel, padding: space.lg, gap: space.md }}>
           <T v="heading">{req?.title}</T>
           {req?.message ? <T v="small">{req.message}</T> : null}

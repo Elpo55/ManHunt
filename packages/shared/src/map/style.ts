@@ -9,21 +9,23 @@ type ExpressionSpecification = unknown[];
 import type { MapProvider } from "./provider";
 
 export const BASEMAP_COLORS = {
-  background: "#0b0d11",
-  landuse: "#0d1014",
-  park: "#0d1512",
-  water: "#08111d",
-  waterLine: "#0c1a2c",
-  building: "#161a21",
-  buildingEdge: "#1e232c",
-  roadMinor: "#1d2129",
-  roadMajor: "#272c37",
-  roadMotorway: "#313746",
-  path: "#1a1e26",
-  rail: "#1c2029",
-  label: "#7d838e",
-  labelMinor: "#555b66",
-  halo: "#0b0d11",
+  // Topographique tactique (v0.6.0) : fond neutre très sombre, parcs et eau
+  // nettement distincts, routes lisibles, bâtiments discrets.
+  background: "#0a0d0c",
+  landuse: "#0c100e",
+  park: "#0f1a13",
+  water: "#0a1519",
+  waterLine: "#12242a",
+  building: "#141a17",
+  buildingEdge: "#1b2420",
+  roadMinor: "#1e2622",
+  roadMajor: "#2a3530",
+  roadMotorway: "#36443d",
+  path: "#18201c",
+  rail: "#1c2420",
+  label: "#7f8f87",
+  labelMinor: "#55625b",
+  halo: "#0a0d0c",
 } as const;
 
 const FONT = ["Noto Sans Regular"];

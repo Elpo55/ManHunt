@@ -8,6 +8,7 @@ import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type StyleSpecificat
 import {
   MAP_COLORS,
   areaLayers,
+  gridLayer,
   markerLayers,
   misterXLayer,
   objectiveLayers,
@@ -62,6 +63,7 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
   }, [zone]);
   const royale = state.ext.zone;
   const zl = useMemo(() => areaLayers(zone, royale?.current ?? null, royale?.next ?? null), [zone, royale]);
+  const grid = useMemo(() => gridLayer(zone), [zone]);
   const objectives = useMemo(() => objectiveLayers(state.ext.objectives, state.ext.extraction_open), [state.ext.objectives, state.ext.extraction_open]);
   const objRings = useMemo(() => objectiveRings(state.ext.objectives), [state.ext.objectives]);
   const markers = useMemo(() => markerLayers(state.ext.markers, now), [state.ext.markers, now]);
@@ -129,11 +131,14 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
           maxZoom={19}
         />
 
+        <GeoJSONSource id="grid" data={grid}>
+          <Layer id="grid" type="line" paint={{ "line-color": MAP_COLORS.volt, "line-opacity": 0.07, "line-width": 1 }} />
+        </GeoJSONSource>
         <GeoJSONSource id="zone-mask" data={zl.mask}>
-          <Layer id="zone-mask" type="fill" paint={{ "fill-color": MAP_COLORS.abyss, "fill-opacity": 0.62 }} />
+          <Layer id="zone-mask" type="fill" paint={{ "fill-color": MAP_COLORS.abyss, "fill-opacity": 0.7 }} />
         </GeoJSONSource>
         <GeoJSONSource id="zone-outline" data={zl.outline}>
-          <Layer id="zone-outline" type="line" paint={{ "line-color": royale ? MAP_COLORS.warn : MAP_COLORS.ivory, "line-opacity": royale ? 0.8 : 0.4, "line-width": royale ? 2.5 : 1.5 }} />
+          <Layer id="zone-outline" type="line" paint={{ "line-color": royale ? MAP_COLORS.warn : MAP_COLORS.volt, "line-opacity": royale ? 0.85 : 0.6, "line-width": royale ? 2.5 : 1.5, "line-dasharray": [4, 3] }} />
         </GeoJSONSource>
         <GeoJSONSource id="zone-forbidden" data={zl.forbidden}>
           <Layer id="zone-forbidden-fill" type="fill" paint={{ "fill-color": MAP_COLORS.hunter, "fill-opacity": 0.22 }} />
@@ -177,7 +182,7 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
           />
         </GeoJSONSource>
         <GeoJSONSource id="sweep" data={sweepData}>
-          <Layer id="sweep" type="line" paint={{ "line-color": MAP_COLORS.volt, "line-opacity": sweep?.o ?? 0, "line-width": 2 }} />
+          <Layer id="sweep" type="line" paint={{ "line-color": MAP_COLORS.volt, "line-opacity": sweep?.o ?? 0, "line-width": 3.5, "line-blur": 1 }} />
         </GeoJSONSource>
         <GeoJSONSource id="capture-ring" data={ring}>
           <Layer id="capture-ring" type="line" paint={{ "line-color": MAP_COLORS.hunter, "line-opacity": 0.55, "line-width": 1.2, "line-dasharray": [1, 2] }} />
@@ -202,7 +207,7 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
             id="me-halo"
             type="circle"
             filter={["==", ["get", "kind"], "me"]}
-            paint={{ "circle-radius": 18, "circle-color": ["get", "color"], "circle-opacity": 0.18 }}
+            paint={{ "circle-radius": 22, "circle-color": ["get", "color"], "circle-opacity": 0.14, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.45, "circle-stroke-width": 1 }}
           />
           <Layer
             id="players"

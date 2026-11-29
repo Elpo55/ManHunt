@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Guard } from "../components/Guard";
 import { Button, Field, Input, Notice, Panel, Screen, T } from "../components/ui";
 import { api } from "../lib/api";
+import { fonts } from "../theme";
 
 const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 
@@ -51,7 +52,7 @@ export default function Join() {
               autoCorrect={false}
               maxLength={6}
               placeholder="K7M2QX"
-              style={{ fontSize: 30, textAlign: "center", letterSpacing: 8, minHeight: 64, fontFamily: "ChakraPetch_600SemiBold" }}
+              style={{ fontSize: 30, textAlign: "center", letterSpacing: 8, minHeight: 64, fontFamily: fonts.instrument }}
             />
           </Field>
           <Button label="Rejoindre" onPress={() => join(normalized)} loading={busy} disabled={!CODE_RE.test(normalized)} />

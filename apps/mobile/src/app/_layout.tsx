@@ -1,7 +1,8 @@
 // La tâche GPS d'arrière-plan doit être déclarée au chargement du bundle,
 // avant toute navigation (exigence expo-task-manager).
-import { ChakraPetch_600SemiBold } from "@expo-google-fonts/chakra-petch";
-import { HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold, useFonts } from "@expo-google-fonts/hanken-grotesk";
+import { Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, useFonts } from "@expo-google-fonts/barlow";
+import { BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from "@expo-google-fonts/barlow-condensed";
+import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -17,7 +18,15 @@ import { colors, fonts } from "../theme";
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [loaded] = useFonts({ HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold, ChakraPetch_600SemiBold });
+  const [loaded] = useFonts({
+    Barlow_400Regular,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
+    BarlowCondensed_600SemiBold,
+    BarlowCondensed_700Bold,
+    JetBrainsMono_500Medium,
+    JetBrainsMono_700Bold,
+  });
 
   useEffect(() => {
     if (loaded) void SplashScreen.hideAsync();
@@ -42,10 +51,11 @@ export default function RootLayout() {
             screenOptions={{
               headerStyle: { backgroundColor: colors.abyss },
               headerTintColor: colors.ivory,
-              headerTitleStyle: { fontFamily: fonts.semibold },
+              headerTitleStyle: { fontFamily: fonts.display, fontSize: 20 },
               headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.abyss },
-              animation: "fade",
+              animation: "slide_from_right",
+              animationDuration: 220,
             }}
           >
             <Stack.Screen name="index" options={{ headerShown: false }} />

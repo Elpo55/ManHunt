@@ -73,10 +73,10 @@ function Dashboard() {
 
         <HomeBanners />
         <Pressable onPress={() => router.push("/rooms/new")} style={({ pressed }) => [{ backgroundColor: colors.volt, borderRadius: radius.panel, padding: space.xl, gap: space.xl, opacity: pressed ? 0.85 : 1 }]} accessibilityRole="button" accessibilityLabel="Créer un salon">
-          <Feather name="plus" size={24} color="#fff" />
+          <Feather name="crosshair" size={26} color={colors.onAccent} />
           <View>
-            <T v="heading" color="#fff">Créer un salon</T>
-            <T v="small" color="rgba(255,255,255,0.8)">Vous choisissez la zone et les règles.</T>
+            <T v="title" color={colors.onAccent}>Lancer une opération</T>
+            <T v="small" color="#0E3A20">Créer un salon : zone, mode et règles.</T>
           </View>
         </Pressable>
         <Pressable onPress={() => router.push("/join")} style={({ pressed }) => [{ backgroundColor: colors.graphite, borderRadius: radius.panel, padding: space.xl, gap: space.xl, opacity: pressed ? 0.85 : 1 }]} accessibilityRole="button" accessibilityLabel="Rejoindre un salon">

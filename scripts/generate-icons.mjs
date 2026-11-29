@@ -36,18 +36,31 @@ function png(size, pixel) {
     chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-const BG = [5, 6, 8], GREY = [93, 99, 110], VOLT = [47, 107, 255], IVORY = [236, 232, 223];
+// Direction « tactique » (v0.6.0) : réticule radar vert néon, point rouge.
+const BG = [7, 9, 10], GREEN = [61, 255, 143], DIM = [30, 110, 66], RED = [255, 77, 77];
 function mix(a, b, t) { return a.map((v, i) => Math.round(v * (1 - t) + b[i] * t)); }
+// Distance d'un point au segment [a, b].
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
 function emblem(scale) {
   return (x, y, size) => {
+    const k = 64 / scale / size; // unités de dessin par pixel
     const u = (x / size - 0.5) * 64 / scale, v = (y / size - 0.5) * 64 / scale;
     const d = Math.hypot(u, v);
-    const aa = (dist, w) => Math.max(0, Math.min(1, w / 2 + 0.5 - Math.abs(dist) * size / 64 * scale)) ;
+    // Couverture anticrénelée d'un trait d'épaisseur w (en unités) à la distance dist.
+    const cov = (dist, w) => Math.max(0, Math.min(1, (w / 2 - dist) / k + 0.5));
     let col = BG;
-    col = mix(col, GREY, aa(d - 21, 3 * size / 64 * scale));
-    col = mix(col, VOLT, aa(d - 10, 3.5 * size / 64 * scale));
-    const line = (Math.abs(u) < 1.5 && Math.abs(v) > 15 && Math.abs(v) < 27) || (Math.abs(v) < 1.5 && Math.abs(u) > 15 && Math.abs(u) < 27);
-    if (line) col = IVORY;
+    col = mix(col, DIM, cov(Math.abs(d - 15), 1.6));                       // anneau intérieur
+    col = mix(col, GREEN, cov(Math.abs(d - 24), 2.4));                     // anneau extérieur
+    col = mix(col, DIM, cov(segDist(u, v, 0, 0, 17, -17), 1.4));           // aiguille de balayage
+    const ticks = [[0, -31, 0, -19], [0, 19, 0, 31], [-31, 0, -19, 0], [19, 0, 31, 0]];
+    for (const [ax, ay, bx, by] of ticks) col = mix(col, GREEN, cov(segDist(u, v, ax, ay, bx, by), 3));
+    col = mix(col, GREEN, Math.max(0, Math.min(1, (3.2 - d) / k + 0.5))); // point central
+    const dr = Math.hypot(u - 12.5, v + 12.5);
+    col = mix(col, RED, Math.max(0, Math.min(1, (2.6 - dr) / k + 0.5)));    // cible
     return [...col, 255];
   };
 }

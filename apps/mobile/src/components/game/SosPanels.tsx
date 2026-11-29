@@ -7,6 +7,7 @@ import type { GameController, SosInfo } from "@traque/shared";
 import { useState } from "react";
 import { Linking, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useKeyboardHeight } from "../../lib/keyboard";
 import { colors, radius, space } from "../../theme";
 import { Button, Field, Input, Notice, T, Toggle } from "../ui";
 
@@ -16,9 +17,10 @@ export function SosRaise({ controller, visible, onClose }: { controller: GameCon
   const [message, setMessage] = useState("");
   const [share, setShare] = useState(true);
   const [busy, setBusy] = useState(false);
+  const kb = useKeyboardHeight();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { paddingBottom: space.lg + kb }]}>
         <View style={styles.box}>
           <T v="title" color={colors.danger}>SOS</T>
           <T v="small" color={colors.ivory}>

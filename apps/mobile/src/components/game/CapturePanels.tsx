@@ -10,11 +10,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { haptic } from "../../lib/settings";
+import { useKeyboardHeight } from "../../lib/keyboard";
 import { colors, radius, space } from "../../theme";
 import { Button, Input, Notice, T } from "../ui";
 import { QrCode } from "./QrCode";
 
 function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  const kb = useKeyboardHeight();
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} presentationStyle="fullScreen">
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.abyss }}>
@@ -24,7 +26,7 @@ function Sheet({ visible, onClose, title, children }: { visible: boolean; onClos
             <T color={colors.fog}>Fermer</T>
           </Pressable>
         </View>
-        <View style={{ flex: 1, padding: space.lg, gap: space.lg }}>{children}</View>
+        <View style={{ flex: 1, padding: space.lg, gap: space.lg, paddingBottom: space.lg + kb, justifyContent: kb ? "flex-end" : "flex-start" }}>{children}</View>
       </SafeAreaView>
     </Modal>
   );

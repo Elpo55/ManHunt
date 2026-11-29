@@ -11,14 +11,14 @@ import { myDisplayPosition } from "./state";
 import type { GameZone, LatLng, Team } from "./types";
 
 export const MAP_COLORS = {
-  volt: "#2f6bff",
-  ally: "#5b8cff",
-  hunter: "#ff5a4e",
-  fugitive: "#4fd1a5",
-  warn: "#e8b14a",
-  ivory: "#ece8df",
-  stale: "#5d636e",
-  abyss: "#050608",
+  volt: "#3dff8f",
+  ally: "#7cffb4",
+  hunter: "#ff4d4d",
+  fugitive: "#2fd6ff",
+  warn: "#ffb547",
+  ivory: "#e6eee8",
+  stale: "#5b6a63",
+  abyss: "#07090a",
 } as const;
 
 export type FC = FeatureCollection<Geometry, Record<string, unknown>>;
@@ -206,4 +206,20 @@ export function misterXLayer(s: GameState, now: number): FC {
   if (!last || last.lat == null || last.lng == null || s.me.team !== "hunter") return EMPTY_FC;
   const age = now - last.at;
   return fc([point({ lat: last.lat, lng: last.lng }, { color: MAP_COLORS.fugitive, opacity: Math.max(0.35, 1 - age / 300_000) })]);
+}
+
+/** Grille de repérage tactique (lignes tous les `stepM` mètres) couvrant la zone. */
+export function gridLayer(zone: LatLng & { radius_m: number }, stepM = 100): FC {
+  const r = zone.radius_m * 1.15;
+  const dLat = stepM / 111_320;
+  const dLng = stepM / (111_320 * Math.cos((zone.lat * Math.PI) / 180));
+  const n = Math.min(60, Math.ceil(r / stepM));
+  const lat0 = zone.lat - n * dLat, lat1 = zone.lat + n * dLat;
+  const lng0 = zone.lng - n * dLng, lng1 = zone.lng + n * dLng;
+  const lines: Feature<Geometry, Record<string, unknown>>[] = [];
+  for (let i = -n; i <= n; i++) {
+    lines.push(line([[zone.lng + i * dLng, lat0], [zone.lng + i * dLng, lat1]]));
+    lines.push(line([[lng0, zone.lat + i * dLat], [lng1, zone.lat + i * dLat]]));
+  }
+  return fc(lines);
 }

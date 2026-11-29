@@ -89,7 +89,7 @@ function ActionButton({
   const cooling = cooldownMs > 0;
   const off = disabled || cooling || loading;
   const bg = off ? colors.slate : tone === "hunter" ? colors.hunter : tone === "volt" ? colors.volt : colors.slate;
-  const fg = off ? colors.fog2 : tone === "default" ? colors.ivory : "#fff";
+  const fg = off ? colors.fog2 : tone === "default" ? colors.ivory : tone === "volt" ? colors.onAccent : "#ffffff";
   return (
     <Pressable
       onPress={onPress}
@@ -258,7 +258,9 @@ export default function GameScreen() {
   const [spectatorFc, setSpectatorFc] = useState<FC | undefined>(undefined);
   const lastProximity = useRef(0);
   // Distance d'alerte de proximité (réglable par l'administration).
-  const proximityM = useAppSettings().notifications?.proximity_m ?? 75;
+  const notifSettings = useAppSettings().notifications;
+  const proximityM = notifSettings?.proximity_m ?? 75;
+  const notifMinMs = Math.max(5, notifSettings?.min_interval_s ?? 20) * 1000;
   const royaleWarned = useRef<number | null>(null);
 
   const onEvent = useCallback(
@@ -267,11 +269,11 @@ export default function GameScreen() {
       if (!line?.notify) return;
       toast.push(line.text, line.tone === "hunter" ? "hunter" : line.tone === "alert" ? "error" : "info");
       // Application en arrière-plan / écran éteint : notification locale.
-      void notifyLocal(CATEGORY[ev.t] ?? "phase", APP_NAME, line.text, { key: `${ev.t}:${line.text}` });
+      void notifyLocal(CATEGORY[ev.t] ?? "phase", APP_NAME, line.text, { key: `${ev.t}:${line.text}`, minIntervalMs: notifMinMs });
       if (ev.t === "capture" || ev.t === "alert" || ev.t === "sos" || ev.t === "zone_shrink") haptic("warning");
       else if (ev.t === "radar" || ev.t === "radar_ping" || ev.t === "team_msg" || ev.t === "misterx_reveal") haptic("light");
     },
-    [toast],
+    [toast, notifMinMs],
   );
   const onError = useCallback((e: { message: string }) => toast.push(e.message, "error"), [toast]);
   const g = useGame(id ?? null, session?.user.id ?? null, { onEvent, onError, locationGranted: perms.state.foreground === "granted" });

@@ -4,10 +4,13 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { parseAvatar } from "@traque/shared";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentProps, type ReactNode } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   BackHandler,
+  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -16,12 +19,16 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardScrollContext, useKeyboardHeight, useKeyboardScroll } from "../lib/keyboard";
 import { colors, fonts, radius, space, teamColor } from "../theme";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
@@ -29,13 +36,15 @@ export type IconName = ComponentProps<typeof Feather>["name"];
 // ---------------------------------------------------------------------------
 // Texte
 // ---------------------------------------------------------------------------
-type TVariant = "title" | "heading" | "body" | "small" | "caption" | "num" | "numLarge";
+type TVariant = "title" | "heading" | "body" | "small" | "caption" | "label" | "num" | "numLarge";
 const T_STYLES: Record<TVariant, TextStyle> = {
-  title: { fontFamily: fonts.semibold, fontSize: 28, lineHeight: 33, color: colors.ivory, letterSpacing: -0.4 },
-  heading: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, color: colors.ivory },
+  title: { fontFamily: fonts.display, fontSize: 32, lineHeight: 34, color: colors.ivory, letterSpacing: 1, textTransform: "uppercase" },
+  heading: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ivory, letterSpacing: 0.6, textTransform: "uppercase" },
   body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.ivory },
   small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.fog },
   caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.fog },
+  /** étiquette technique (sections, statuts) */
+  label: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 15, color: colors.fog, letterSpacing: 2, textTransform: "uppercase" },
   num: { fontFamily: fonts.instrument, fontSize: 20, color: colors.ivory, fontVariant: ["tabular-nums"] },
   numLarge: { fontFamily: fonts.instrument, fontSize: 34, color: colors.ivory, fontVariant: ["tabular-nums"], letterSpacing: 1 },
 };
@@ -65,14 +74,45 @@ export function T({
 // ---------------------------------------------------------------------------
 export function Screen({ children, scroll = true, padded = true }: { children: ReactNode; scroll?: boolean; padded?: boolean }) {
   const content = <View style={[padded && { padding: space.lg, gap: space.lg }, !scroll && { flex: 1 }]}>{children}</View>;
+  const kb = useKeyboardHeight();
+  const { height: winH } = useWindowDimensions();
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const kbRef = useRef(0);
+  // Fait défiler la page pour que le champ actif reste au-dessus du clavier.
+  const ensureVisible = useCallback(() => {
+    setTimeout(() => {
+      const input = TextInput.State.currentlyFocusedInput();
+      if (!input || !kbRef.current) return;
+      input.measureInWindow((_x, y, _w, h) => {
+        const limit = winH - kbRef.current - space.xl;
+        if (y + h > limit) ref.current?.scrollTo({ y: offset.current + (y + h - limit), animated: true });
+      });
+    }, 80);
+  }, [winH]);
+  useEffect(() => {
+    kbRef.current = kb;
+    if (kb) ensureVisible();
+  }, [kb, ensureVisible]);
+  const ctx = useMemo(() => ({ ensureVisible }), [ensureVisible]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.abyss }} edges={["bottom", "left", "right"]}>
       {scroll ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
-          {content}
-        </ScrollView>
+        <KeyboardScrollContext.Provider value={ctx}>
+          <ScrollView
+            ref={ref}
+            contentContainerStyle={{ paddingBottom: space.xxl + kb }}
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={64}
+            onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              offset.current = e.nativeEvent.contentOffset.y;
+            }}
+          >
+            {content}
+          </ScrollView>
+        </KeyboardScrollContext.Provider>
       ) : (
-        content
+        <View style={{ flex: 1, paddingBottom: kb }}>{content}</View>
       )}
     </SafeAreaView>
   );
@@ -85,7 +125,10 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <View style={s.rowBetween}>
-      <T v="heading">{children}</T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flex: 1 }}>
+        <T v="label">{children}</T>
+        <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
+      </View>
       {right}
     </View>
   );
@@ -116,8 +159,9 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   accessibilityHint?: string;
 }) {
-  const bg = { primary: colors.volt, secondary: colors.slate, ghost: "transparent", danger: "rgba(255,90,78,0.14)", hunter: colors.hunter }[variant];
-  const fg = { primary: "#fff", secondary: colors.ivory, ghost: colors.fog, danger: colors.danger, hunter: "#fff" }[variant];
+  const bg = { primary: colors.volt, secondary: colors.slate, ghost: "transparent", danger: "rgba(255,77,77,0.12)", hunter: colors.hunter }[variant];
+  const fg = { primary: colors.onAccent, secondary: colors.ivory, ghost: colors.fog, danger: colors.danger, hunter: "#ffffff" }[variant];
+  const border = { primary: "transparent", secondary: colors.line, ghost: "transparent", danger: "rgba(255,77,77,0.5)", hunter: "transparent" }[variant];
   const off = disabled || loading;
   return (
     <Pressable
@@ -130,7 +174,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         small && { minHeight: 40, paddingHorizontal: space.md },
-        { backgroundColor: bg, opacity: off ? 0.45 : pressed ? 0.8 : 1 },
+        { backgroundColor: bg, borderColor: border, opacity: off ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed && !off ? 0.98 : 1 }] },
         style,
       ]}
     >
@@ -172,7 +216,25 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor={colors.fog2} selectionColor={colors.volt} {...props} style={[s.input, props.style]} />;
+  const [focused, setFocused] = useState(false);
+  const kb = useKeyboardScroll();
+  return (
+    <TextInput
+      placeholderTextColor={colors.fog2}
+      selectionColor={colors.volt}
+      {...props}
+      onFocus={(e) => {
+        setFocused(true);
+        kb?.ensureVisible();
+        props.onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        props.onBlur?.(e);
+      }}
+      style={[s.input, focused && { borderColor: colors.volt }, props.style]}
+    />
+  );
 }
 
 export function Toggle({ label, description, value, onChange, disabled }: { label: string; description?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -206,9 +268,9 @@ export function Segmented<V extends string>({ value, options, onChange, disabled
             accessibilityState={{ checked: on, disabled }}
             disabled={disabled}
             onPress={() => onChange(o.value)}
-            style={[s.segment, on && { backgroundColor: colors.slate2 }]}
+            style={[s.segment, on && { backgroundColor: colors.voltSoft, borderColor: colors.volt }]}
           >
-            <T v="small" color={on ? colors.ivory : colors.fog} numberOfLines={1}>
+            <T v="small" color={on ? colors.volt : colors.fog} numberOfLines={1} style={{ fontFamily: fonts.semibold }}>
               {o.label}
             </T>
           </Pressable>
@@ -264,10 +326,9 @@ export function Stepper({
 export function TeamTag({ team }: { team: "hunter" | "fugitive" | null }) {
   const c = teamColor(team);
   return (
-    <View style={[s.tag, { backgroundColor: team ? `${c}22` : colors.slate2 }]}>
-      {team ? <View style={[s.dot, { backgroundColor: c }]} /> : null}
-      <T v="caption" color={team ? c : colors.fog}>
-        {team === "hunter" ? "Chasseur" : team === "fugitive" ? "Fugitif" : "Sans équipe"}
+    <View style={[s.tag, { borderColor: team ? c : colors.line }]}>
+      <T v="label" color={team ? c : colors.fog} style={{ letterSpacing: 1 }}>
+        {team === "hunter" ? "Chasseur" : team === "fugitive" ? "Fugitif" : "Indécis"}
       </T>
     </View>
   );
@@ -275,9 +336,10 @@ export function TeamTag({ team }: { team: "hunter" | "fugitive" | null }) {
 
 export function Avatar({ avatar, name, size = 36 }: { avatar?: string | null; name?: string | null; size?: number }) {
   const { color } = parseAvatar(avatar);
+  const initials = (name ?? "?").replace(/[^A-Za-zÀ-ÿ0-9]/g, "").slice(0, 2).toUpperCase() || "?";
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `${color}26`, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color, fontFamily: fonts.semibold, fontSize: size * 0.42 }}>{(name ?? "?").slice(0, 1).toUpperCase()}</Text>
+    <View style={{ width: size, height: size, borderRadius: radius.control, borderWidth: 1, borderColor: color, backgroundColor: `${color}14`, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color, fontFamily: fonts.display, fontSize: size * 0.42, letterSpacing: 0.5 }}>{initials}</Text>
     </View>
   );
 }
@@ -285,8 +347,8 @@ export function Avatar({ avatar, name, size = 36 }: { avatar?: string | null; na
 export function Notice({ tone = "info", children, icon }: { tone?: "info" | "warn" | "error"; children: ReactNode; icon?: IconName }) {
   const c = { info: colors.volt, warn: colors.warn, error: colors.danger }[tone];
   return (
-    <View style={[s.notice, { borderLeftColor: c }]} accessibilityRole={tone === "error" ? "alert" : undefined}>
-      {icon ? <Feather name={icon} size={18} color={c} style={{ marginTop: 2 }} /> : null}
+    <View style={[s.notice, { borderColor: `${c}66`, backgroundColor: `${c}12` }]} accessibilityRole={tone === "error" ? "alert" : undefined}>
+      {icon ? <Feather name={icon} size={18} color={c} style={{ marginTop: 1 }} /> : null}
       <View style={{ flex: 1 }}>{typeof children === "string" ? <T v="small" color={colors.ivory}>{children}</T> : children}</View>
     </View>
   );
@@ -302,11 +364,58 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
   );
 }
 
-export function Loading({ label = "Chargement" }: { label?: string }) {
+/**
+ * Chargement : squelette animé (« shimmer ») à la forme du contenu attendu.
+ * Respecte le réglage « Réduire les animations » du téléphone.
+ */
+export function Loading({ label = "Chargement", lines = 3 }: { label?: string; lines?: number }) {
   return (
-    <View style={[s.row, { padding: space.xl, gap: space.sm }]}>
-      <ActivityIndicator color={colors.fog} />
-      <T v="small">{label}</T>
+    <View style={{ padding: space.lg, gap: space.md }} accessibilityRole="progressbar" accessibilityLabel={label}>
+      {Array.from({ length: lines }, (_, i) => (
+        <Skeleton key={i} height={i === 0 ? 64 : 48} width={i === lines - 1 ? "70%" : "100%"} />
+      ))}
+      <T v="label">{label}</T>
+    </View>
+  );
+}
+
+let shimmerValue: Animated.Value | null = null;
+let shimmerUsers = 0;
+let shimmerLoop: Animated.CompositeAnimation | null = null;
+/** Une seule animation partagée par tous les squelettes visibles (économie de batterie). */
+function useShimmer(): Animated.Value {
+  const [v] = useState(() => (shimmerValue ??= new Animated.Value(0)));
+  useEffect(() => {
+    let cancelled = false;
+    shimmerUsers++;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled || reduce || shimmerLoop) return;
+      shimmerLoop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: true }));
+      shimmerLoop.start();
+    });
+    return () => {
+      cancelled = true;
+      if (--shimmerUsers === 0 && shimmerLoop) {
+        shimmerLoop.stop();
+        shimmerLoop = null;
+        v.setValue(0);
+      }
+    };
+  }, [v]);
+  return v;
+}
+
+export function Skeleton({ height = 16, width = "100%", style }: { height?: number; width?: number | `${number}%`; style?: StyleProp<ViewStyle> }) {
+  const v = useShimmer();
+  const [w, setW] = useState(0);
+  const translateX = v.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.6, w * 1.2] });
+  return (
+    <View
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={[{ height, width, borderRadius: radius.control, backgroundColor: colors.graphite, borderWidth: 1, borderColor: colors.line, overflow: "hidden" }, style]}
+      accessible={false}
+    >
+      <Animated.View style={{ position: "absolute", top: 0, bottom: 0, width: "45%", backgroundColor: "rgba(61,255,143,0.06)", transform: [{ translateX }, { skewX: "-20deg" }] }} />
     </View>
   );
 }
@@ -385,7 +494,7 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
   return (
     <ActionSheetCtx.Provider value={value}>
       {children}
-      <Modal visible={!!req} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+      <Modal visible={!!req} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
         <Pressable style={s.sheetBackdrop} onPress={close} accessibilityRole="button" accessibilityLabel="Fermer le menu">
           <Pressable style={[s.sheetBox, { paddingBottom: Math.max(insets.bottom, space.md) + space.sm }]} onPress={() => undefined} accessible={false}>
             {req ? (
@@ -441,21 +550,21 @@ export function useBackHandler(handler: () => boolean) {
 }
 
 export const s = StyleSheet.create({
-  panel: { backgroundColor: colors.graphite, borderRadius: radius.panel, padding: space.lg, gap: space.md },
+  panel: { backgroundColor: colors.graphite, borderRadius: radius.panel, padding: space.lg, gap: space.md, borderWidth: 1, borderColor: colors.line },
   row: { flexDirection: "row", alignItems: "center" },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  button: { minHeight: 50, borderRadius: radius.control, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.lg },
-  buttonText: { fontFamily: fonts.semibold, fontSize: 16 },
+  button: { minHeight: 50, borderRadius: radius.control, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.lg },
+  buttonText: { fontFamily: fonts.display, fontSize: 17, letterSpacing: 1.6, textTransform: "uppercase" },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  input: { minHeight: 50, borderRadius: radius.control, backgroundColor: colors.slate, color: colors.ivory, paddingHorizontal: space.lg, fontFamily: fonts.regular, fontSize: 16 },
-  segmented: { flexDirection: "row", backgroundColor: colors.slate, borderRadius: radius.control, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  tag: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
+  input: { minHeight: 50, borderRadius: radius.control, backgroundColor: colors.slate, borderWidth: 1, borderColor: colors.line, color: colors.ivory, paddingHorizontal: space.lg, fontFamily: fonts.regular, fontSize: 16 },
+  segmented: { flexDirection: "row", backgroundColor: colors.slate, borderRadius: radius.control, borderWidth: 1, borderColor: colors.line, padding: 3, gap: 3 },
+  segment: { flex: 1, minHeight: 40, borderRadius: 3, borderWidth: 1, borderColor: "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  tag: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 3, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  notice: { flexDirection: "row", gap: space.sm, backgroundColor: colors.graphite, borderRadius: radius.control, padding: space.md, borderLeftWidth: 3 },
+  notice: { flexDirection: "row", gap: space.sm, borderRadius: radius.control, padding: space.md, borderWidth: 1 },
   toastWrap: { position: "absolute", left: space.lg, right: space.lg, gap: space.sm, zIndex: 100 },
   sheetBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheetBox: { backgroundColor: colors.graphite, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: space.md, gap: 2 },
+  sheetBox: { backgroundColor: colors.graphite, borderTopLeftRadius: radius.panel, borderTopRightRadius: radius.panel, borderTopWidth: 1, borderColor: colors.line, padding: space.md, gap: 2 },
   sheetItem: { minHeight: 50, borderRadius: radius.control, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.md },
-  toast: { backgroundColor: colors.slate2, borderRadius: 12, paddingHorizontal: space.lg, paddingVertical: space.md, borderLeftWidth: 3, borderLeftColor: colors.volt },
+  toast: { backgroundColor: "rgba(14,19,17,0.97)", borderRadius: radius.control, borderWidth: 1, borderColor: colors.line, paddingHorizontal: space.lg, paddingVertical: space.md, borderLeftWidth: 3, borderLeftColor: colors.volt },
 });

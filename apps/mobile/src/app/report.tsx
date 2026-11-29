@@ -2,10 +2,12 @@
 import { toAppError } from "@traque/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { Guard } from "../components/Guard";
-import { Button, Field, Input, Notice, Panel, Screen, Segmented, T, useToast } from "../components/ui";
+import { Button, Field, Input, Notice, Panel, Screen, T, useActionSheet, useToast } from "../components/ui";
 import { api, type RoomMember } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { space } from "../theme";
 
 const CATEGORIES = [
   { value: "unsafe", label: "Comportement dangereux" },
@@ -21,6 +23,7 @@ export default function Report() {
   const { session } = useAuth();
   const router = useRouter();
   const toast = useToast();
+  const sheet = useActionSheet();
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [who, setWho] = useState<string>(target ?? "none");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]["value"]>("unsafe");
@@ -41,21 +44,29 @@ export default function Report() {
         <Panel>
           {members.length ? (
             <Field label="Joueur concerné">
-              <Segmented
-                value={who}
-                onChange={setWho}
-                options={[{ value: "none", label: "Aucun" }, ...members.slice(0, 3).map((m) => ({ value: m.user_id, label: m.username }))]}
+              <Button
+                label={who === "none" ? "Aucun joueur en particulier" : (members.find((m) => m.user_id === who)?.username ?? "Joueur")}
+                variant="secondary"
+                icon="user"
+                onPress={() =>
+                  sheet.show({
+                    title: "Joueur concerné",
+                    actions: [
+                      { label: "Aucun joueur en particulier", onPress: () => setWho("none") },
+                      ...members.map((m) => ({ label: m.username, icon: "user" as const, onPress: () => setWho(m.user_id) })),
+                    ],
+                  })
+                }
               />
             </Field>
           ) : null}
-          {members.length > 3 ? (
-            <T v="caption">Joueur absent de la liste ? Précisez son pseudo dans le message.</T>
-          ) : null}
           <Field label="Motif">
-            <Segmented value={category} onChange={setCategory} options={CATEGORIES.slice(0, 3).map((c) => ({ value: c.value, label: c.label.split(" ")[0] }))} />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+              {CATEGORIES.map((c) => (
+                <Button key={c.value} label={c.label} small variant={category === c.value ? "primary" : "secondary"} onPress={() => setCategory(c.value)} />
+              ))}
+            </View>
           </Field>
-          <Segmented value={category} onChange={setCategory} options={CATEGORIES.slice(3).map((c) => ({ value: c.value, label: c.label.split(" ")[0] }))} />
-          <T v="caption">{CATEGORIES.find((c) => c.value === category)?.label}</T>
           <Field label="Que s'est-il passé ?">
             <Input value={message} onChangeText={setMessage} multiline maxLength={1000} style={{ minHeight: 100, textAlignVertical: "top", paddingTop: 12 }} />
           </Field>

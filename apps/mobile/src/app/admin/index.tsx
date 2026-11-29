@@ -294,6 +294,7 @@ function SettingsTab() {
       <Panel>
         <SectionTitle>Notifications et annonce</SectionTitle>
         <Stepper label="Distance d'alerte de proximité" value={s.notifications?.proximity_m ?? 75} min={25} max={300} step={25} format={(v) => `${v} m`} onChange={(v) => setS({ ...s, notifications: { ...s.notifications, proximity_m: v } })} />
+        <Stepper label="Délai avant de répéter une notification" value={s.notifications?.min_interval_s ?? 30} min={5} max={300} step={5} format={(v) => `${v} s`} onChange={(v) => setS({ ...s, notifications: { ...s.notifications, min_interval_s: v } })} />
         <Button label="Enregistrer les notifications" small variant="secondary" onPress={() => void save("notifications", s.notifications)} />
         <Field label="Annonce affichée sur l'accueil (vide = aucune)">
           <Input value={s.announcement?.text ?? ""} onChangeText={(t) => setS({ ...s, announcement: { ...s.announcement, text: t } })} maxLength={280} />
@@ -364,7 +365,7 @@ export default function Admin() {
                   accessibilityState={{ selected: tab === t.id }}
                   style={{ paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: tab === t.id ? colors.volt : colors.slate }}
                 >
-                  <T v="small" color={tab === t.id ? "#fff" : colors.ivory}>{t.label}</T>
+                  <T v="small" color={tab === t.id ? colors.onAccent : colors.ivory}>{t.label}</T>
                 </Pressable>
               ))}
             </ScrollView>

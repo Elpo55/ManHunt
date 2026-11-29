@@ -74,6 +74,8 @@ Notez pour chaque point : OK / KO + modèle du téléphone + version d'Android.
 | 24 | Mot de passe oublié | Connexion > Mot de passe oublié | Code reçu, nouveau mot de passe accepté |
 | 25 | Correction de stats | Administration > Joueurs > fiche > Corriger | Valeurs modifiées, historique, avis visible dans le profil du joueur |
 | 26 | Suppression de compte | Profil > Vie privée > SUPPRIMER | Compte effacé, retour à l'accueil |
+| 27 | Clavier (v0.6.0) | Toucher chaque champ en bas d'écran (mot de passe, code, SUPPRIMER, motif admin, message SOS, code de capture) | Le champ reste visible au-dessus du clavier |
+| 28 | Interface tactique | Parcourir accueil, lobby, partie | Vert néon, Chasseurs rouges, Fugitifs cyan, carte avec grille, chargements animés |
 
 Notez OK / KO, le modèle et la version d'Android/iOS. iOS : suivez d'abord `GUIDE_INSTALLATION_IOS_POUR_TESTEUR.txt`.
 
