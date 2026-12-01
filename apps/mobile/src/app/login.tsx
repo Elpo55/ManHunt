@@ -10,6 +10,7 @@ import { safeNext, withNext } from "@traque/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { EmailCodeForm } from "../components/EmailCodeForm";
+import { ProfileError } from "../components/Guard";
 import { Button, Field, Input, Notice, Panel, Screen, Segmented, T } from "../components/ui";
 import { useAuth } from "../lib/auth";
 
@@ -44,7 +45,12 @@ export default function Login() {
       const err = e as { code?: string; message: string };
       if (err.code === "E_EMAIL_NOT_CONFIRMED") {
         // Compte créé mais jamais confirmé : on renvoie un code et on le demande.
-        await resendEmailCode(email.trim(), "signup").catch(() => undefined);
+        try {
+          await resendEmailCode(email.trim(), "signup");
+          setInfo("Un nouveau code a été demandé.");
+        } catch (sendError) {
+          setError(sendError instanceof Error ? sendError.message : "Impossible de renvoyer le code.");
+        }
         setStep("code");
       } else setError(err.message);
     } finally {
@@ -52,6 +58,7 @@ export default function Login() {
     }
   };
   const addr = email.trim();
+  if (session && !profile && profileError && step !== "reset" && step !== "newPassword") return <ProfileError />;
 
   return (
     <Screen>
@@ -87,7 +94,7 @@ export default function Login() {
               label={mode === "signin" ? "Se connecter" : "Créer le compte"}
               variant="secondary"
               loading={busy === "email"}
-              disabled={!!busy || !addr.includes("@") || password.length < 8}
+              disabled={!!busy || !addr.includes("@") || password.length < (mode === "signup" ? 8 : 1)}
               onPress={() =>
                 run("email", async () => {
                   if (mode === "signin") await signInEmail(addr, password);
@@ -193,7 +200,6 @@ export default function Login() {
       ) : null}
 
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {session && !profile && profileError ? <Notice tone="error">{profileError.message}</Notice> : null}
       {info ? <Notice>{info}</Notice> : null}
     </Screen>
   );

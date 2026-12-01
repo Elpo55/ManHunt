@@ -9,6 +9,7 @@ import { Button, Loading, Notice, Screen, T } from "./ui";
 export function ProfileError() {
   const { profileError, refreshProfile, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   return (
     <Screen>
       <T v="title">Connexion au serveur impossible</T>
@@ -24,7 +25,8 @@ export function ProfileError() {
           await refreshProfile().finally(() => setBusy(false));
         }}
       />
-      <Button label="Se déconnecter" variant="ghost" icon="log-out" onPress={() => void signOut().catch(() => undefined)} />
+      <Button label="Se déconnecter" variant="ghost" icon="log-out" onPress={() => void signOut().catch(() => setSignOutError(true))} />
+      {signOutError ? <Notice tone="error">Déconnexion impossible. Réessayez.</Notice> : null}
     </Screen>
   );
 }

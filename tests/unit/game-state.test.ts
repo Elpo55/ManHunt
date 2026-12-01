@@ -134,7 +134,7 @@ describe("état v0.4.0", () => {
 });
 
 describe("contrôleur", () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => vi.useFakeTimers().setSystemTime(100_000));
   afterEach(() => vi.useRealTimers());
 
   function api(): GameApi & { sent: number[] } {
@@ -169,6 +169,43 @@ describe("contrôleur", () => {
       captureByToken: vi.fn(async () => ({ captured: ["f1"], server_now: Date.now() })),
     };
   }
+
+  it("coupe les émissions dès la demande d'arrêt et permet de réessayer après une panne", async () => {
+    const a = api();
+    vi.mocked(a.safetyStop).mockRejectedValueOnce(new AppError("E_NETWORK"));
+    const c = new GameController("g", a);
+    await c.load();
+    const fix = (timestamp: number) => ({ lat: ZONE.lat, lng: ZONE.lng, accuracy: 5, timestamp });
+    c.submitFix(fix(Date.now()));
+    c.submitFix(fix(Date.now() + 1));
+    expect(await c.safetyStop()).toBe(false);
+    c.setLocationSharing(true);
+    c.submitFix(fix(Date.now() + 2));
+    await vi.advanceTimersByTimeAsync(c.sendIntervalMs() * 2);
+    expect(a.reportPosition).toHaveBeenCalledTimes(1);
+    expect(c.shouldTrack()).toBe(false);
+    expect(await c.safetyStop()).toBe(true);
+    expect(a.safetyStop).toHaveBeenCalledTimes(2);
+    c.dispose();
+  });
+
+  it("ignore les mesures anciennes et les retours hors ordre du serveur", async () => {
+    vi.setSystemTime(500_000);
+    const a = api();
+    vi.mocked(a.reportPosition).mockResolvedValueOnce({ accepted: false, server_now: Date.now() });
+    const c = new GameController("g", a);
+    await c.load();
+    const fix = (timestamp: number) => ({ lat: ZONE.lat, lng: ZONE.lng, accuracy: 5, timestamp });
+    c.submitFix(fix(Date.now() - 150_000));
+    expect(a.reportPosition).not.toHaveBeenCalled();
+    c.submitFix(fix(Date.now()));
+    c.submitFix(fix(Date.now() - 1));
+    await vi.advanceTimersByTimeAsync(c.sendIntervalMs());
+    expect(a.reportPosition).toHaveBeenCalledTimes(1);
+    expect(c.state?.device?.timestamp).toBe(500_000);
+    expect(c.getSnapshot().uplink).toMatchObject({ status: "rejected", lastSentAt: null });
+    c.dispose();
+  });
 
   it("n'envoie que la position la plus récente, recalée sur l'horloge serveur", async () => {
     const a = api();

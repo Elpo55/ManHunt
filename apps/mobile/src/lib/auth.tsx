@@ -4,7 +4,7 @@
  */
 import type { Session } from "@supabase/supabase-js";
 import { AppError, SAFETY_RULES_VERSION, toAppError } from "@traque/shared";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "./api";
 import { isConfigured } from "./env";
 import { stopTracking } from "./location/tracking";
@@ -65,19 +65,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileError, setProfileError] = useState<AppError | null>(null);
 
+  const activeUid = useRef<string | null>(null);
+  const requestId = useRef(0);
+  const invalidateProfile = useCallback(() => { requestId.current++; }, []);
+
   const loadProfile = useCallback(async (uid: string | undefined) => {
     const sb = getSupabase();
-    if (!sb || !uid) {
-      setProfile(null);
-      setProfileError(null);
-      return;
-    }
+    if (!sb || !uid || activeUid.current !== uid) return;
+    const request = ++requestId.current;
+    const current = () => activeUid.current === uid && requestId.current === request;
     // Le profil est créé par un déclencheur à l'inscription : on retente
     // brièvement s'il n'est pas encore visible, puis on signale l'échec
     // au lieu de rester indéfiniment sur « Chargement ».
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 3 && current(); attempt++) {
       try {
         const { data, error } = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
+        if (!current()) return;
         if (error) throw error;
         if (data) {
           setProfile(data as Profile);
@@ -85,14 +88,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
       } catch (e) {
+        if (!current()) return;
         if (attempt === 2) {
           setProfile(null);
           setProfileError(toAppError(e));
           return;
         }
       }
-      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
     }
+    if (!current()) return;
     setProfile(null);
     setProfileError(new AppError("E_PROFILE_MISSING"));
   }, []);
@@ -100,29 +105,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sb = getSupabase();
     if (!sb) return;
-    let alive = true;
-    sb.auth
-      .getSession()
-      .then(async ({ data }) => {
-        if (!alive) return;
-        setSession(data.session);
-        await loadProfile(data.session?.user.id);
-      })
-      .catch((e) => {
-        if (alive) setProfileError(toAppError(e));
-      })
-      .finally(() => {
-        if (alive) setReady(true);
-      });
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => {
+    let loadTimer: ReturnType<typeof setTimeout> | undefined;
+    const { data: sub } = sb.auth.onAuthStateChange((event, s) => {
+      const uid = s?.user.id ?? null;
+      const changed = uid !== activeUid.current;
+      if (changed) {
+        if (activeUid.current) void stopTracking();
+        activeUid.current = uid;
+        invalidateProfile();
+        setProfile(null);
+        setProfileError(null);
+      }
       setSession(s);
-      setTimeout(() => void loadProfile(s?.user.id), 0);
+      setReady(true);
+      if (uid && (changed || event === "INITIAL_SESSION" || event === "USER_UPDATED")) {
+        // Appelle PostgREST après la notification Auth pour libérer le verrou du SDK.
+        clearTimeout(loadTimer);
+        loadTimer = setTimeout(() => void loadProfile(uid), 0);
+      }
     });
     return () => {
-      alive = false;
+      clearTimeout(loadTimer);
+      invalidateProfile();
+      activeUid.current = null;
       sub.subscription.unsubscribe();
     };
-  }, [loadProfile]);
+  }, [invalidateProfile, loadProfile]);
 
   const value = useMemo<AuthCtx>(() => {
     const sb = () => {
@@ -156,9 +164,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw authError(error);
       },
       verifyEmailCode: async (email, code, type) => {
-        const { error } = await sb().auth.verifyOtp({ email, token: code, type });
+        const { data, error } = await sb().auth.verifyOtp({ email, token: code, type });
         if (error) throw authError(error);
-        await loadProfile((await sb().auth.getUser()).data.user?.id);
+        await loadProfile(data.user?.id);
       },
       resendEmailCode: async (email, type) => {
         const { error } = await sb().auth.resend({ email, type });
@@ -174,9 +182,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         await stopTracking(); // aucun partage ne survit à une déconnexion
-        await sb().auth.signOut();
-        setProfile(null);
-        setProfileError(null);
+        const { error } = await sb().auth.signOut();
+        if (error) throw authError(error);
       },
     };
   }, [ready, session, profile, profileError, loadProfile]);

@@ -1,6 +1,6 @@
 import { toAppError } from "@traque/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Linking, View } from "react-native";
 import { Guard } from "../../components/Guard";
 import { Button, Notice, Panel, Screen, SectionTitle, T, Toggle, useToast } from "../../components/ui";
@@ -43,7 +43,7 @@ function NotificationsPanel() {
               label={NOTIFY_LABEL[k].label}
               description={NOTIFY_LABEL[k].description}
               value={settings.notify[k]}
-              onChange={(v) => update({ notify: { ...settings.notify, [k]: v } })}
+              onChange={(v) => update({ notify: { [k]: v } })}
             />
           ))
         : null}
@@ -54,10 +54,24 @@ function NotificationsPanel() {
 function OfflinePanel() {
   const toast = useToast();
   const [areas, setAreas] = useState<OfflineArea[] | null>(null);
-  const load = useCallback(() => {
-    listOfflineAreas().then(setAreas).catch(() => setAreas([]));
+  const [failed, setFailed] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const loadRevision = useRef(0);
+  const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
+    try {
+      const result = await listOfflineAreas();
+      if (revision !== loadRevision.current) return;
+      setAreas(result);
+      setFailed(false);
+    } catch {
+      if (revision === loadRevision.current) setFailed(true);
+    }
   }, []);
-  useFocusEffect(load);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { loadRevision.current++; };
+  }, [load]));
   return (
     <Panel>
       <SectionTitle>Cartes hors ligne</SectionTitle>
@@ -66,7 +80,13 @@ function OfflinePanel() {
           ? "Téléchargez la carte d'une zone depuis les règles d'un salon. Hors réseau, seul le fond de carte reste consultable : le jeu (positions, captures, radar) exige une connexion."
           : `Indisponible avec le fournisseur ${mapProvider.label}.`}
       </T>
-      {areas?.length === 0 ? <T v="caption">Aucune carte téléchargée.</T> : null}
+      {failed ? (
+        <>
+          <Notice tone="warn">La liste des cartes n’a pas pu être actualisée.</Notice>
+          <Button label="Réessayer" small variant="secondary" onPress={() => void load()} />
+        </>
+      ) : areas === null ? <T v="caption">Chargement des cartes…</T>
+        : areas.length === 0 ? <T v="caption">Aucune carte téléchargée.</T> : null}
       {areas?.map((a) => (
         <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           <View style={{ flex: 1 }}>
@@ -77,10 +97,20 @@ function OfflinePanel() {
             label="Supprimer"
             small
             variant="ghost"
+            disabled={deleting !== null}
+            loading={deleting === a.id}
             onPress={async () => {
-              await deleteOfflineArea(a.id).catch(() => undefined);
-              toast.push("Carte supprimée.", "success");
-              load();
+              setDeleting(a.id);
+              try {
+                await deleteOfflineArea(a.id);
+                setAreas((current) => current?.filter((area) => area.id !== a.id) ?? null);
+                toast.push("Carte supprimée.", "success");
+                await load();
+              } catch {
+                toast.push("La carte n’a pas pu être supprimée. Réessayez.", "error");
+              } finally {
+                setDeleting(null);
+              }
             }}
           />
         </View>

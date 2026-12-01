@@ -18,6 +18,7 @@ import { GameHud } from "../../../components/game/GameHud";
 import { GameSheet, type GameSheetTab } from "../../../components/game/GameSheet";
 import { SosActive, SosRaise } from "../../../components/game/SosPanels";
 import { TeamPanel } from "../../../components/game/TeamPanel";
+import { Guard } from "../../../components/Guard";
 import { GameMap, type GameMapHandle } from "../../../components/map/GameMap";
 import { Button, IconButton, Loading, Notice, useActionSheet, useBackHandler, useToast, type IconName } from "../../../components/ui";
 import { ROLE_RANK } from "../../../lib/api";
@@ -34,7 +35,11 @@ function KeepAwake() {
   return null;
 }
 
-export default function GameScreen() {
+export default function GameRoute() {
+  return <Guard><GameScreen /></Guard>;
+}
+
+function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session, profile } = useAuth();
   const router = useRouter();
@@ -50,7 +55,11 @@ export default function GameScreen() {
   const [sosOpen, setSosOpen] = useState(false);
 
   const { onEvent, onError, proximityM } = useGameEventHandlers();
-  const g = useGame(id ?? null, session?.user.id ?? null, { onEvent, onError, locationGranted: perms.state.foreground === "granted" });
+  const g = useGame(id ?? null, session?.user.id ?? null, {
+    onEvent, onError,
+    locationGranted: perms.state.foreground === "granted" && perms.state.services,
+    backgroundGranted: perms.state.background === "granted",
+  });
   const s = g.state;
   const c = g.controller;
   const { spectating, spectatorFc, nearestEnemy } = useGameAlerts(s, g.now, proximityM);
@@ -131,14 +140,16 @@ export default function GameScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.abyss, padding: space.lg, gap: space.lg }}>
         <Notice tone="error">{g.error.message}</Notice>
-        <Button label="Accueil" onPress={() => router.replace("/")} />
+        <Button label="Réessayer" onPress={() => void c?.load()} />
+        <Button label="Accueil" variant="secondary" onPress={() => router.replace("/")} />
       </SafeAreaView>
     );
   }
   if (!s || !c) return <Loading label="Synchronisation avec le serveur" />;
 
   const finished = s.game.phase === "finished";
-  const active = s.me.status === "active" && !finished;
+  const locallyStopped = ["sending", "pending", "confirmed", "storage-error"].includes(g.safety.state);
+  const active = s.me.status === "active" && !finished && !locallyStopped;
   const isHost = s.view.room.host_id === session?.user.id;
   const isAdmin = ROLE_RANK[profile?.role ?? "player"] >= ROLE_RANK.admin;
   const ext = s.ext;
@@ -147,16 +158,13 @@ export default function GameScreen() {
   const safetyStop = () =>
     Alert.alert(
       "Arrêter le partage de position ?",
-      "Vous quittez immédiatement la partie et vos positions enregistrées sont effacées. Cette action est définitive pour cette partie.",
+      "Ce téléphone arrête immédiatement le partage. Le serveur doit confirmer la sortie et l’effacement des positions. Cette action est définitive pour cette partie.",
       [
         { text: "Continuer à jouer", style: "cancel" },
         {
           text: "Arrêter maintenant",
           style: "destructive",
-          onPress: async () => {
-            await c.safetyStop();
-            toast.push("Partage arrêté. Vous avez quitté la partie.", "info");
-          },
+          onPress: () => void g.safety.request(),
         },
       ],
     );
@@ -178,11 +186,17 @@ export default function GameScreen() {
         s={s}
         ms={remaining(s, g.now)}
         connection={g.connection}
-        gps={gpsStatus(s, g, active, perms.state.foreground === "granted")}
+        gps={gpsStatus(s, g, active, perms.state, c.clock.offset)}
         banner={phaseBanner(s, g.now)}
         infos={infoBanners(s, g.now, { spectating, active, clockOffset: c.clock.offset })}
         active={active}
-        backgroundMissing={perms.state.foreground === "granted" && perms.state.background !== "granted" && active}
+        backgroundMissing={active && !!g.tracking?.foreground && !g.tracking.background}
+        safetyState={g.safety.state}
+        onRetryStop={() => void g.safety.request()}
+        onRetryGps={g.tracking?.foreground === false && active ? g.retryTracking : undefined}
+        onPermissions={active && (!perms.state.services || perms.state.foreground === "denied")
+          ? () => router.push("/permissions")
+          : undefined}
         onMenu={hostMenu}
         onSos={() => setSosOpen(true)}
         onStop={safetyStop}

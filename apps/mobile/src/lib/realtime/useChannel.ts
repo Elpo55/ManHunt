@@ -21,7 +21,7 @@ export interface ChannelOptions {
 }
 
 export function useChannel(opts: ChannelOptions): ChannelStatus {
-  const [status, setStatus] = useState<ChannelStatus>("connecting");
+  const [connection, setConnection] = useState<{ topic: string; key: string | null; status: ChannelStatus } | null>(null);
   const ref = useRef(opts);
   useEffect(() => {
     ref.current = opts;
@@ -34,12 +34,13 @@ export function useChannel(opts: ChannelOptions): ChannelStatus {
     if (!sb || !topic) return;
     let channel: RealtimeChannel | null = null;
     let disposed = false;
+    const updateStatus = (status: ChannelStatus) => setConnection({ topic, key: presenceKey, status });
     let attempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connect = async () => {
       if (disposed) return;
-      setStatus(attempt === 0 ? "connecting" : "retrying");
+      updateStatus(attempt === 0 ? "connecting" : "retrying");
       try {
         await sb.realtime.setAuth();
       } catch {
@@ -49,29 +50,37 @@ export function useChannel(opts: ChannelOptions): ChannelStatus {
       const ch = sb.channel(topic, {
         config: { private: true, broadcast: { self: true }, presence: presenceKey ? { key: presenceKey, enabled: true } : undefined },
       });
+      channel = ch;
+      const current = () => !disposed && channel === ch;
       for (const ev of ref.current.events) {
-        ch.on("broadcast", { event: ev }, (msg) => ref.current.onMessage(ev, msg.payload));
+        ch.on("broadcast", { event: ev }, (msg) => {
+          if (current()) ref.current.onMessage(ev, msg.payload);
+        });
       }
       if (presenceKey) {
-        ch.on("presence", { event: "sync" }, () => ref.current.presence?.onSync(new Set(Object.keys(ch.presenceState()))));
+        ch.on("presence", { event: "sync" }, () => {
+          if (current()) ref.current.presence?.onSync(new Set(Object.keys(ch.presenceState())));
+        });
       }
       ch.subscribe(async (st) => {
-        if (disposed) return;
+        if (!current()) return;
         if (st === "SUBSCRIBED") {
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = null;
           attempt = 0;
-          setStatus("live");
-          if (presenceKey && ref.current.presence) await ch.track(ref.current.presence.meta).catch(() => undefined);
+          updateStatus("live");
           ref.current.onSubscribed?.();
+          if (presenceKey && ref.current.presence) await ch.track(ref.current.presence.meta).catch(() => undefined);
         } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") {
           scheduleRetry();
         }
       });
-      channel = ch;
     };
 
     const scheduleRetry = () => {
       if (disposed || retryTimer) return;
-      setStatus(attempt >= 3 ? "offline" : "retrying");
+      updateStatus(attempt >= 3 ? "offline" : "retrying");
+      if (presenceKey) ref.current.presence?.onSync(new Set());
       const delay = Math.min(15_000, 800 * 2 ** attempt) + Math.random() * 400;
       attempt++;
       retryTimer = setTimeout(async () => {
@@ -81,7 +90,7 @@ export function useChannel(opts: ChannelOptions): ChannelStatus {
           channel = null;
           await sb.removeChannel(old).catch(() => undefined);
         }
-        void connect();
+        void connect().catch(scheduleRetry);
       }, delay);
     };
 
@@ -92,14 +101,14 @@ export function useChannel(opts: ChannelOptions): ChannelStatus {
       }
     });
 
-    void connect();
+    void connect().catch(scheduleRetry);
     return () => {
       disposed = true;
       sub.remove();
       if (retryTimer) clearTimeout(retryTimer);
-      if (channel) void sb.removeChannel(channel);
+      if (channel) void sb.removeChannel(channel).catch(() => undefined);
     };
   }, [topic, presenceKey]);
 
-  return status;
+  return connection?.topic === topic && connection.key === presenceKey ? connection.status : "connecting";
 }
