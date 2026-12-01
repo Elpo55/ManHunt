@@ -6,6 +6,7 @@
 
 - Arrêt immédiat des envois GPS sur le téléphone. Si le serveur ne répond pas, la demande d’effacement peut être renvoyée après réouverture de la partie.
 - Diagnostics GPS avec accès aux autorisations et relance du suivi. Lecture de secours des salons et parties pendant la reconnexion Realtime.
+- Annulation d’une lecture de partie bloquée. Si trop d’événements arrivent pendant une lecture, le client recharge l’état complet.
 - Erreurs de connexion, de confirmation e-mail et d’historique visibles. Une réponse de profil tardive ne remplace plus le profil du compte courant.
 - Écriture de session par bascule dans SecureStore. Les sessions existantes sont relues. Un retour à un ancien binaire après conversion peut demander une reconnexion.
 - Préférences conservées quand elles sont modifiées au démarrage. Les notifications attendent leur chargement et utilisent le canal de partie sur Android.

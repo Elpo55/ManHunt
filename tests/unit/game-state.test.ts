@@ -268,4 +268,49 @@ describe("contrôleur", () => {
     await vi.advanceTimersByTimeAsync(1600);
     expect(a.gameView).toHaveBeenCalledTimes(2);
   });
+
+  it("annule une vue bloquée et permet de recharger la partie", async () => {
+    const a = api();
+    vi.mocked(a.gameView).mockImplementationOnce((_id, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("lecture annulée")), { once: true });
+      }),
+    );
+    const c = new GameController("g", a);
+    const first = c.load();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await first;
+    expect(c.getSnapshot().error?.code).toBe("E_NETWORK");
+    await c.load();
+    expect(c.state?.game.id).toBe("g");
+    expect(c.getSnapshot().error).toBeNull();
+    c.dispose();
+  });
+
+  it("annule la lecture à la fermeture de l'écran", async () => {
+    const a = api();
+    const c = new GameController("g", a);
+    const pending = c.load();
+    const signal = vi.mocked(a.gameView).mock.calls[0][1];
+    c.dispose();
+    await pending;
+    expect(signal?.aborted).toBe(true);
+    expect(c.state).toBeNull();
+  });
+
+  it("redemande une vue complète si trop d'événements arrivent pendant la lecture", async () => {
+    const a = api();
+    const c = new GameController("g", a);
+    const received = vi.fn();
+    c.setCallbacks(received, null);
+    const pending = c.load();
+    for (let sn = 6; sn < 606; sn++) {
+      c.handleEvent({ s: "all", sn, t: "zone_status", d: { u: "h1", out: true, at: 1 }, at: 1 });
+    }
+    await pending;
+    expect(a.gameView).toHaveBeenCalledTimes(2);
+    expect(received).not.toHaveBeenCalled();
+    expect(c.state?.players.h1.out_of_zone).toBe(false);
+    c.dispose();
+  });
 });

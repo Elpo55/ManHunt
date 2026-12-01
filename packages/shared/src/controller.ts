@@ -62,6 +62,9 @@ export interface ControllerSnapshot {
 
 type Listener = () => void;
 
+const VIEW_TIMEOUT_MS = 15_000;
+const MAX_BUFFERED_EVENTS = 512;
+
 export class GameController {
   readonly clock = new ServerClock();
   private seq = new StreamSequencer<GameEvent>();
@@ -72,9 +75,10 @@ export class GameController {
     uplink: { status: "idle", lastSentAt: null, lastError: null, outOfZone: false },
   };
   private listeners = new Set<Listener>();
-  private loading = false;
+  private loadRequest: AbortController | null = null;
   private reloadRequested = false;
   private buffer: GameEvent[] = [];
+  private bufferOverflowed = false;
   private resyncTimer: ReturnType<typeof setTimeout> | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
@@ -123,6 +127,7 @@ export class GameController {
 
   dispose() {
     this.disposed = true;
+    this.loadRequest?.abort();
     this.setLocationSharing(false);
     this.buffer = [];
     if (this.resyncTimer) clearTimeout(this.resyncTimer);
@@ -145,25 +150,30 @@ export class GameController {
 
   load = async (): Promise<void> => {
     if (this.disposed) return;
-    if (this.loading) {
+    if (this.loadRequest) {
       this.reloadRequested = true;
       return;
     }
-    this.loading = true;
+    const request = new AbortController();
+    this.loadRequest = request;
+    const timeout = setTimeout(() => request.abort(), VIEW_TIMEOUT_MS);
     try {
       const t0 = Date.now();
-      const view = await this.api.gameView(this.gameId);
+      const view = await this.api.gameView(this.gameId, request.signal);
       if (this.disposed) return;
+      if (request.signal.aborted) throw new AppError("E_NETWORK");
       this.clock.observe(t0, view.server_now, Date.now());
       this.seq.reset(streamsFor(view));
       this.set({ state: fromView(view, this.snapshot.state?.device ?? null), error: null });
     } catch (e) {
-      this.set({ error: toAppError(e) });
+      this.set({ error: request.signal.aborted ? new AppError("E_NETWORK") : toAppError(e) });
     } finally {
-      this.loading = false;
+      clearTimeout(timeout);
+      this.loadRequest = null;
     }
     const buffered = this.buffer;
     this.buffer = [];
+    this.bufferOverflowed = false;
     for (const ev of buffered) this.handleEvent(ev);
     if (this.reloadRequested) {
       this.reloadRequested = false;
@@ -182,10 +192,18 @@ export class GameController {
 
   handleEvent = (ev: GameEvent) => {
     if (this.disposed) return;
-    if (!this.snapshot.state || this.loading) {
+    if (this.loadRequest) {
+      if (this.bufferOverflowed) return;
+      if (this.buffer.length >= MAX_BUFFERED_EVENTS) {
+        this.buffer = [];
+        this.bufferOverflowed = true;
+        this.reloadRequested = true;
+        return;
+      }
       this.buffer.push(ev);
       return;
     }
+    if (!this.snapshot.state) return;
     const r = this.seq.push(ev);
     if (r.kind === "apply") {
       this.deliver(r.events);

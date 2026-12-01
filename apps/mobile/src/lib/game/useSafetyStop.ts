@@ -30,8 +30,10 @@ export function useSafetyStop(controller: GameController | null, userId: string 
     setResult({ controller, state: "sending" });
     try {
       // Même si le stockage est indisponible, tente la suppression côté serveur.
-      const saved = await rememberSafetyStop(controller.gameId, userId).then(() => true, () => false);
-      const confirmed = await controller.safetyStop();
+      const [saved, confirmed] = await Promise.all([
+        rememberSafetyStop(controller.gameId, userId).then(() => true, () => false),
+        controller.safetyStop(),
+      ]);
       if (confirmed) await clearPendingSafetyStop(controller.gameId, userId).catch(() => undefined);
       setResult((current) => current?.controller === controller
         ? { controller, state: confirmed ? "confirmed" : saved ? "pending" : "storage-error" }
