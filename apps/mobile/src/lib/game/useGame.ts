@@ -13,6 +13,7 @@ import { gameApi } from "../api";
 import { healthReport } from "../device";
 import { startTracking, stopTracking, type TrackingResult } from "../location/tracking";
 import { useChannel, type ChannelStatus } from "../realtime/useChannel";
+import { useSafetyStop } from "./useSafetyStop";
 
 const EMPTY = {
   state: null,
@@ -33,17 +34,22 @@ export interface GameHook {
   online: Set<string>;
   tracking: TrackingResult | null;
   controller: GameController | null;
+  safety: ReturnType<typeof useSafetyStop>;
+  retryTracking: () => void;
 }
 
 export function useGame(
   gameId: string | null,
   userId: string | null,
-  opts: { onEvent?: (ev: GameEvent, s: GameState) => void; onError?: (e: AppError) => void; locationGranted: boolean },
+  opts: { onEvent?: (ev: GameEvent, s: GameState) => void; onError?: (e: AppError) => void; locationGranted: boolean; backgroundGranted: boolean },
 ): GameHook {
-  const [controller, setController] = useState<GameController | null>(null);
+  const [scope, setScope] = useState<{ controller: GameController; userId: string } | null>(null);
+  const controller = scope && scope.controller.gameId === gameId && scope.userId === userId ? scope.controller : null;
+  const safety = useSafetyStop(controller, userId);
   const [now, setNow] = useState(0);
   const [online, setOnline] = useState<Set<string>>(() => new Set());
-  const [tracking, setTracking] = useState<TrackingResult | null>(null);
+  const [tracking, setTracking] = useState<{ controller: GameController; result: TrackingResult } | null>(null);
+  const [trackingAttempt, setTrackingAttempt] = useState(0);
   const [presenceMeta] = useState(() => ({ joined: new Date().toISOString() }));
 
   useEffect(() => {
@@ -51,12 +57,11 @@ export function useGame(
     const c = new GameController(gameId, gameApi);
     // Le contrôleur vit le temps de l'effet (création + nettoyage symétriques).
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setController(c);
+    setScope({ controller: c, userId });
     void c.load();
     void c.syncClock();
     return () => {
       c.dispose();
-      setController(null);
     };
   }, [gameId, userId]);
 
@@ -115,10 +120,18 @@ export function useGame(
     controller?.setHealthProvider(() => healthReport(gpsRef.current));
   }, [controller]);
 
+  const connectionRef = useRef(connection);
+  useEffect(() => { connectionRef.current = connection; }, [connection]);
+
   // Heartbeat + resynchronisation au retour au premier plan.
   useEffect(() => {
     if (!controller) return;
-    const id = setInterval(() => void controller.heartbeat(), 15_000);
+    const id = setInterval(() => {
+      void controller.heartbeat();
+      if (AppState.currentState === "active" && connectionRef.current !== "live" && controller.state?.game.phase !== "finished") {
+        controller.scheduleResync(0);
+      }
+    }, 15_000);
     const first = setTimeout(() => void controller.heartbeat(), 1500);
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") {
@@ -143,23 +156,29 @@ export function useGame(
   }, [controller, deadline]);
 
   // Cycle de vie du GPS.
-  const shouldTrack = !!controller && !!s && s.game.phase !== "finished" && s.me.status === "active" && opts.locationGranted;
+  const gpsBlocked = ["E_NOT_ACTIVE", "E_GAME_FINISHED", "E_CONSENT_REQUIRED", "E_NOT_PARTICIPANT"].includes(snap.uplink.lastError ?? "");
+  const shouldTrack = !!controller && !!s && s.game.phase !== "finished" && s.me.status === "active" && opts.locationGranted && safety.state === "ready" && !gpsBlocked;
+  const backgroundGranted = opts.backgroundGranted;
   const interval = s?.game.config.position_interval_s ?? 5;
   useEffect(() => {
-    if (!controller || !shouldTrack) {
-      void stopTracking();
-      return;
-    }
+    if (!controller || !userId || !shouldTrack) return;
     let cancelled = false;
-    void startTracking(controller.gameId, interval, controller.clock.offset, controller.submitFix).then((r) => {
-      if (!cancelled) setTracking(r);
-    });
+    controller.setLocationSharing(true);
+    void startTracking(controller.gameId, userId, interval, controller.clock.offset, controller.submitFix).then(
+      (result) => { if (!cancelled) setTracking({ controller, result }); },
+      () => { if (!cancelled) setTracking({ controller, result: { foreground: false, background: false } }); },
+    );
     return () => {
       cancelled = true;
+      controller.setLocationSharing(false);
       void stopTracking();
     };
-  }, [controller, shouldTrack, interval]);
+  }, [controller, userId, shouldTrack, interval, backgroundGranted, trackingAttempt]);
 
   // Résultat du dernier démarrage, pertinent seulement tant que le suivi doit tourner.
-  return { state: s, error: snap.error, pending: snap.pending, uplink: snap.uplink, now, connection, online, tracking: shouldTrack ? tracking : null, controller };
+  return {
+    state: s, error: snap.error, pending: snap.pending, uplink: snap.uplink, now, connection, online,
+    tracking: shouldTrack && tracking?.controller === controller ? tracking.result : null,
+    controller, safety, retryTracking: () => setTrackingAttempt((n) => n + 1),
+  };
 }

@@ -4,9 +4,10 @@ import { PHASE_LABEL, TEAM_SINGULAR, formatClock, type GameState } from "@traque
 import { Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { ChannelStatus } from "../../lib/realtime/useChannel";
+import type { GameHook } from "../../lib/game/useGame";
 import type { GpsStatus, InfoBanner } from "../../lib/game/hud";
 import { colors, radius, space, teamColor } from "../../theme";
-import { IconButton, T } from "../ui";
+import { Button, IconButton, T } from "../ui";
 
 export function GameHud({
   s,
@@ -17,6 +18,10 @@ export function GameHud({
   infos,
   active,
   backgroundMissing,
+  safetyState,
+  onRetryStop,
+  onRetryGps,
+  onPermissions,
   onMenu,
   onSos,
   onStop,
@@ -29,6 +34,10 @@ export function GameHud({
   infos: InfoBanner[];
   active: boolean;
   backgroundMissing: boolean;
+  safetyState: GameHook["safety"]["state"];
+  onRetryStop: () => void;
+  onRetryGps?: () => void;
+  onPermissions?: () => void;
   onMenu: () => void;
   onSos: () => void;
   onStop: () => void;
@@ -57,7 +66,7 @@ export function GameHud({
       <View style={styles.gpsRow}>
         <View style={styles.gps} accessibilityRole="text" accessibilityLabel={`État de la localisation : ${gps.text}`}>
           <Feather name={gps.icon} size={14} color={gps.color} />
-          <T v="caption" color={colors.ivory} numberOfLines={1}>{gps.text}</T>
+          <T v="caption" color={colors.ivory} style={{ flex: 1 }}>{gps.text}</T>
         </View>
         {!finished ? (
           <Pressable onPress={onSos} style={styles.sos} accessibilityRole="button" accessibilityLabel="SOS : suspendre la partie et alerter tous les joueurs">
@@ -72,6 +81,22 @@ export function GameHud({
           </Pressable>
         ) : null}
       </View>
+      {safetyState === "sending" || safetyState === "pending" || safetyState === "storage-error" || safetyState === "confirmed" ? (
+        <View style={styles.banner} accessibilityLiveRegion="polite">
+          <T v="small" color={colors.ivory}>
+            {safetyState === "confirmed" ? "Arrêt confirmé par le serveur."
+              : safetyState === "sending" ? "Partage arrêté sur ce téléphone. Confirmation du serveur en cours…"
+              : safetyState === "storage-error" ? "Partage arrêté sur ce téléphone. La demande n’a pas pu être sauvegardée. Réessayez avant de fermer l’application."
+              : "Partage arrêté sur ce téléphone. Réessayez avec du réseau pour confirmer l’effacement des positions."}
+          </T>
+          {safetyState === "pending" || safetyState === "storage-error"
+            ? <Button label="Réessayer l’arrêt" small variant="secondary" onPress={onRetryStop} style={{ marginTop: space.sm }} />
+            : null}
+        </View>
+      ) : null}
+      {onRetryGps || onPermissions ? (
+        <Button label={onPermissions ? "Ouvrir les autorisations" : "Relancer le GPS"} small variant="secondary" onPress={onPermissions ?? onRetryGps!} />
+      ) : null}
       {banner ? (
         <View style={styles.banner}>
           <T v="small" color={colors.ivory}>{banner}</T>
@@ -84,7 +109,7 @@ export function GameHud({
       ))}
       {backgroundMissing ? (
         <View style={styles.banner}>
-          <T v="caption" color={colors.warn}>Arrière-plan non autorisé : gardez l’application ouverte, sinon votre position deviendra obsolète.</T>
+          <T v="caption" color={colors.warn}>Suivi en arrière-plan indisponible. Gardez l’application ouverte pour continuer à partager votre position.</T>
         </View>
       ) : null}
     </SafeAreaView>
@@ -97,7 +122,7 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4 },
   gpsRow: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   gps: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(16,19,25,0.92)", borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 34 },
-  stop: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.danger, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 34 },
-  sos: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#b3261e", borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 34, borderWidth: 1, borderColor: "#ffb4ab" },
+  stop: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.danger, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 44 },
+  sos: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#b3261e", borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 44, borderWidth: 1, borderColor: "#ffb4ab" },
   banner: { backgroundColor: "rgba(16,19,25,0.94)", borderRadius: radius.control, padding: space.md },
 });

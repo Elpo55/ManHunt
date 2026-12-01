@@ -2,6 +2,7 @@
 import { formatAge, formatClock, type GameState } from "@traque/shared";
 import type { IconName } from "../../components/ui";
 import { colors } from "../../theme";
+import type { LocationPermissionState } from "../location/permissions";
 import type { GameHook } from "./useGame";
 
 export const clockTime = (ms: number) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -19,19 +20,32 @@ export interface GpsStatus {
 }
 
 /** État du partage de position, affiché en permanence. */
-export function gpsStatus(s: GameState, g: Pick<GameHook, "now" | "uplink" | "tracking">, active: boolean, foregroundGranted: boolean): GpsStatus {
+export function gpsStatus(
+  s: GameState,
+  g: Pick<GameHook, "now" | "uplink" | "tracking" | "safety">,
+  active: boolean,
+  permission: LocationPermissionState,
+  clockOffset: number,
+): GpsStatus {
   const cfg = s.game.config;
   if (!active) return { icon: "map-pin", color: colors.fog2, text: "Partage arrêté" };
-  if (!foregroundGranted) return { icon: "alert-triangle", color: colors.warn, text: "Localisation non autorisée" };
-  if (!s.device) return { icon: "loader", color: colors.warn, text: "Recherche du signal GPS…" };
-  const age = g.now - s.device.timestamp;
-  if (age > cfg.stale_after_s * 1000) return { icon: "alert-triangle", color: colors.warn, text: `Signal GPS perdu (${formatAge(age)})` };
-  if (g.uplink.status === "offline") return { icon: "wifi-off", color: colors.warn, text: "Hors ligne : position non transmise" };
+  if (g.safety.state === "unavailable") return { icon: "alert-triangle", color: colors.warn, text: "Partage suspendu · stockage indisponible" };
+  if (permission.foreground === "unknown" || g.safety.state === "checking") return { icon: "loader", color: colors.warn, text: "Vérification du partage…" };
+  if (!permission.services) return { icon: "alert-triangle", color: colors.warn, text: "GPS désactivé sur le téléphone" };
+  if (permission.foreground !== "granted") return { icon: "alert-triangle", color: colors.warn, text: "Localisation non autorisée" };
+  if (g.tracking?.foreground === false) return { icon: "alert-triangle", color: colors.warn, text: "Démarrage du GPS impossible" };
+  if (g.uplink.status === "offline") return { icon: "wifi-off", color: colors.warn, text: "Hors ligne · position non transmise" };
   if (g.uplink.status === "rejected") return { icon: "alert-triangle", color: colors.warn, text: "Position refusée par le serveur" };
+  if (!s.device) return { icon: "loader", color: colors.warn, text: "Recherche du signal GPS…" };
+  const age = g.now - clockOffset - s.device.timestamp;
+  if (age > cfg.stale_after_s * 1000) return { icon: "alert-triangle", color: colors.warn, text: `Signal GPS perdu (${formatAge(age)})` };
+  if (!g.uplink.lastSentAt) return { icon: "loader", color: colors.warn, text: "En attente du serveur…" };
+  const sentAge = g.now - g.uplink.lastSentAt;
+  if (sentAge > cfg.stale_after_s * 1000) return { icon: "alert-triangle", color: colors.warn, text: `Dernier partage : ${formatAge(sentAge)}` };
   return {
     icon: "navigation",
     color: s.device.accuracy <= cfg.max_accuracy_m ? colors.fugitive : colors.warn,
-    text: `Partagée · ±${Math.round(s.device.accuracy)} m${g.tracking?.background ? " · arrière-plan" : ""}`,
+    text: `Partage actif · GPS ±${Math.round(s.device.accuracy)} m${g.tracking?.background ? " · arrière-plan" : ""}`,
   };
 }
 

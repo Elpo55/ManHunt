@@ -1,69 +1,31 @@
-# Sécurité, confidentialité et sûreté (v0.4 — GPS réel, administration)
+# Sécurité et confidentialité
 
-## Données de localisation
+## Partage de position
 
-| Mesure | Mise en œuvre |
-|--------|---------------|
-| Partage uniquement pendant une partie | le serveur refuse toute position hors partie active (`E_GAME_FINISHED`, `E_NOT_ACTIVE`) ; l'application n'active le GPS que sur l'écran de jeu d'une partie active |
-| Consentement explicite | accord dans le lobby (`set_location_consent`), exigé par `start_game` et `report_position` ; toute modification des règles annule les accords |
-| Positions brutes protégées | tables `private.player_positions` / `private.position_history` : schéma non exposé par l'API, aucun droit pour les rôles clients (testé) |
-| Affichage approximatif | coéquipiers ~10 m, adversaires `max(approx_m, précision GPS)` sur une grille stable ; jamais plus précis que le GPS réel |
-| Fréquence limitée | envoi ≥ 3 s (5 s par défaut), diffusion aux adversaires ≤ 1 fois / `enemy_refresh_s` |
-| Accès réservé | canaux Realtime privés par audience, RLS ; le flux public ne contient jamais de coordonnées (testé) |
-| Rétention | positions brutes **et événements porteurs de position** (`pos`, `enemy_pos`, radar, révélations…) effacés 24 h après la fin de partie (`private.cleanup`, quotidien via pg_cron) ; autres événements (captures, statuts, fin) supprimés après 30 jours. Après la partie, un joueur ne lit que les événements sans position des autres équipes (migration 0900). Arrêt de sécurité / quitter : positions et événements de position du joueur effacés immédiatement. Les messages Realtime transitoires (`realtime.messages`) sont purgés par Supabase sous quelques jours. |
-| Retrait immédiat | `safety_stop` / `leave_game` : sortie de partie + effacement des positions brutes du joueur + arrêt du GPS |
-| Pas de suivi hors jeu | aucune fonction de localisation en dehors des parties ; suivi orphelin coupé au démarrage de l'application ; déconnexion = arrêt |
+Chaque joueur accepte les règles et le partage avant de participer. Le serveur vérifie l’appartenance à la partie, l’état du joueur, le consentement et la validité de la mesure. L’application arrête le suivi à la sortie du jeu, à la déconnexion ou à la fin de la partie. Le GPS en arrière-plan dépend des autorisations, des réglages d’économie d’énergie et des limites du téléphone.
 
-## Administration (v0.4.0, migration 1000)
+Les mesures brutes restent dans `private.player_positions` et `private.position_history`. L’API mobile expose des vues et des événements filtrés. Les coéquipiers voient une position arrondie. La visibilité des autres joueurs varie avec le mode, les capacités et les règles de la partie. Le replay et la vue spectateur sont limités aux joueurs autorisés par le serveur.
 
-| Mesure | Mise en œuvre |
-|--------|---------------|
-| Rôles vérifiés côté serveur | `private.require_role()` dans chaque RPC `admin_*` ; propriétaire unique (index), seul à attribuer les rôles ; on ne sanctionne jamais un rang égal ou supérieur ni soi-même |
-| Traçabilité | motif obligatoire ; `public.admin_audit` (auteur, rôle, action, cible, motif, résultat) non lisible directement, consultable par RPC |
-| Pas de triche possible | aucune RPC d'administration ne lit `private.player_positions`, ne capture, ne déplace, ne modifie un score ; `admin_game_detail` ne renvoie aucune coordonnée (testé) ; une partie terminée par l'administration est **non comptée** |
-| Transparence | pause / reprise / fin par l'administration annoncées à tous les joueurs (`admin_action`) |
-| Sanctions | avertissement, suspension (modérateur ≤ 72 h) ; suspendu = plus de création ni d'adhésion à un salon ; le joueur voit ses avis |
-| Signalements | jamais montrés au joueur visé ; notes internes et décision journalisées |
-| Données sensibles | `sanctions`, `reports`, `report_notes`, `app_releases`, `app_settings` : aucun droit client direct ; erreurs remontées par l'application dans `private.client_errors` (14 jours) |
+**Arrêt** coupe les nouveaux envois du téléphone immédiatement. Le retrait du joueur et l’effacement côté serveur sont confirmés par la RPC `safety_stop`. En cas de coupure réseau, l’application garde la demande et propose de la renvoyer. Tant que la confirmation manque, une position déjà reçue par le serveur peut rester visible selon les règles de la partie.
 
-## Nouvelles données de la v0.4.0
+**SOS** met la partie en pause et informe les participants. Le partage d’une position dans l’alerte demande un accord séparé. Jouez dans des lieux publics autorisés, respectez la circulation et gardez les captures sans contact. En cas d’urgence, contactez les secours.
 
-| Donnée | Visibilité | Rétention |
-|--------|-----------|-----------|
-| Révélation Mister X (position exacte arrondie à ~1 m) | Chasseurs de la partie uniquement | effacée 24 h après la partie (événement positionnel + colonne) |
-| Alerte SOS (position exacte **seulement si le joueur l'accepte**) | participants de la partie | événement positionnel : 24 h |
-| Repères d'équipe (lieu choisi) | équipe du joueur | 24 h après la partie |
-| Batterie, application au premier plan, état GPS | coéquipiers seulement | état courant de la partie |
-| Vue spectateur | joueurs capturés : positions **différées** (3 min par défaut) arrondies à ≥ 50 m | calculée à la demande |
-| Replay | participants seulement, trajets arrondis à 10 m, 1 point / 10 s, si l'hôte l'active (mentionné dans les règles acceptées) | 24 h (positions brutes effacées ensuite) |
-| Jetons de capture QR | jamais lisibles (haché SHA-256), 45 s, usage unique | supprimés 1 h après expiration |
+## Rétention et retrait
 
-Rotation des canaux d'équipe : à chaque capture ou départ, le topic Realtime de l'équipe change ; un joueur qui n'est plus actif ne peut plus le rejoindre (`can_access_topic`, testé).
+| Donnée | Traitement |
+| --- | --- |
+| Positions brutes et événements de position | Éligibles à la purge 24 h après la fin de partie |
+| Replay | Accessible au plus 24 h aux participants autorisés si la fonction est activée |
+| Autres événements de partie | Éligibles à la purge après 30 jours |
+| Traces du joueur après un arrêt de sécurité | Effacées par le serveur lorsque l’arrêt aboutit |
+| Compte | La suppression depuis Profil déclenche la RPC de suppression du compte. Le rôle propriétaire doit être transféré au préalable |
 
-## Sûreté dans le monde réel (intégrée au produit)
+La purge effective se fait au prochain passage du nettoyage. En hébergement, configurez le travail `pt-cleanup`. La limite de lecture du replay s’applique indépendamment de ce travail. [Configuration Supabase](../SETUP_GUIDE.md#realtime-et-nettoyage)
 
-- **SOS** : pause immédiate de la partie pour tous, alerte et message, partage de position sur accord explicite, reprise impossible avant levée ; rappel permanent : Manhunt n'est pas un service d'urgence, appeler le 112.
-- **GPS muet** signalé à tous (sécurité), jamais sanctionné.
-- **Heure de fin et point de rendez-vous** affichés pendant la partie.
-- Balises et extraction placées **par l'hôte**, avec rappel : lieux publics, accessibles, sans route à traverser ni propriété privée. Zones interdites dessinées par l'hôte (l'exclusion automatique des routes n'est pas disponible).
+## Droits et secrets
 
-- Consignes affichées et acceptées avant chaque partie (espaces publics, pas de propriété privée, pas de course sur la chaussée, zone, arrêt possible).
-- Capture **sans contact** (proximité GPS) : aucune incitation à attraper physiquement quelqu'un.
-- Vitesse > 43 km/h (réglable) refusée : décourage les véhicules.
-- Zone limitée et visible ; sortie signalée ; fin ou pause immédiate par l'hôte ; bouton **Arrêt** permanent pour chaque joueur.
-- Aucun objectif placé automatiquement : balises et extraction sont toujours choisies par l'hôte.
+Les politiques RLS et les RPC contrôlent les accès. Les autorisations Realtime suivent les salons, équipes et joueurs. Les actions d’administration sont vérifiées par rôle et journalisées. Le propriétaire peut corriger des statistiques selon les droits prévus. Les interfaces d’administration de partie ne donnent pas accès aux positions brutes.
 
-## Contrôles applicatifs (repris de v0.1, toujours testés)
+Le client contient l’URL du projet et sa clé publique. Gardez les clés privilégiées, le SMTP et les clés de signature côté serveur ou dans le stockage prévu pour ces secrets. Les jetons de session sont stockés dans le trousseau du téléphone. La recherche d’un lieu transmet la saisie au fournisseur de géocodage. Le fournisseur de tuiles reçoit les demandes de carte.
 
-RLS sur toutes les tables, aucune écriture directe, fonctions privées non exécutables, rôle anonyme sans droit, limitation de fréquence (dont anti-force brute des codes), verrous par partie, rotation du topic Fugitif (Infection), séquences contiguës.
-
-## Secrets
-
-L'application ne contient que l'URL et la clé **publique** Supabase. La session est dans le trousseau sécurisé (Keychain / Keystore). Aucune clé `service_role` / *secret key* ne doit être placée dans `apps/mobile/.env`, dans EAS ou dans le dépôt.
-
-## Limites connues
-
-- La précision réelle dépend du téléphone et de l'environnement (immeubles, intérieur) ; une précision > `max_accuracy_m` empêche de capturer.
-- Un joueur peut fausser son GPS (applications de position simulée) : la vitesse implausible est bloquée, pas une téléportation lente. Pour un jeu entre amis, c'est accepté et documenté.
-- Les membres d'une même équipe se voient à ~10 m : c'est voulu (coordination).
-- Les données transitent par les serveurs Supabase (région choisie à la création du projet) et les tuiles par le fournisseur cartographique (qui voit les zones consultées, pas les positions des joueurs).
+Les contrôles de vitesse et de fraîcheur rejettent des mesures incohérentes. Ils ne prouvent pas à eux seuls la présence physique d’un joueur.

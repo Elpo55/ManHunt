@@ -1,7 +1,7 @@
 /** Préférences locales (non sensibles) de l'appareil. */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type NotifyCategory = "proximity" | "radar" | "capture" | "phase" | "team" | "safety";
 
@@ -24,6 +24,8 @@ export interface Settings {
   dismissedBuild: number | null;
 }
 
+type SettingsPatch = Partial<Omit<Settings, "notify">> & { notify?: Partial<Settings["notify"]> };
+
 const KEY = "traque.settings.v1";
 const DEFAULTS: Settings = {
   haptics: true,
@@ -33,40 +35,69 @@ const DEFAULTS: Settings = {
   dismissedBuild: null,
 };
 let current: Settings = DEFAULTS;
-const listeners = new Set<(s: Settings) => void>();
-void AsyncStorage.getItem(KEY)
-  .then((raw) => {
-    if (raw) {
-      const saved = JSON.parse(raw) as Partial<Settings>;
-      current = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...(saved.notify ?? {}) } };
-    }
-    listeners.forEach((l) => l(current));
-  })
-  .catch(() => undefined);
+let beforeLoad: SettingsPatch | null = {};
+let writeQueue = Promise.resolve();
+const listeners = new Set<() => void>();
+const publish = () => listeners.forEach((notify) => notify());
+
+function merge(base: Settings, patch: SettingsPatch): Settings {
+  return { ...base, ...patch, notify: { ...base.notify, ...patch.notify } };
+}
+
+function persist(settings: Settings) {
+  const payload = JSON.stringify(settings);
+  writeQueue = writeQueue.then(() => AsyncStorage.setItem(KEY, payload)).catch(() => undefined);
+}
+
+function decode(raw: string | null): SettingsPatch {
+  if (!raw) return {};
+  const data = JSON.parse(raw) as SettingsPatch | null;
+  if (!data || typeof data !== "object") return {};
+  const result: SettingsPatch = {};
+  for (const key of ["haptics", "keepAwake", "notifications"] as const) {
+    if (typeof data[key] === "boolean") result[key] = data[key];
+  }
+  if (typeof data.dismissedBuild === "number" && Number.isSafeInteger(data.dismissedBuild)) result.dismissedBuild = data.dismissedBuild;
+  const notify: SettingsPatch["notify"] = {};
+  for (const category of Object.keys(DEFAULTS.notify) as NotifyCategory[]) {
+    const value = data.notify?.[category];
+    if (typeof value === "boolean") notify[category] = value;
+  }
+  return { ...result, notify };
+}
+
+export const settingsReady = AsyncStorage.getItem(KEY).then(decode).catch(() => ({} as SettingsPatch)).then((saved) => {
+  const edits = beforeLoad;
+  beforeLoad = null;
+  current = merge(merge(DEFAULTS, saved), edits ?? {});
+  if (edits && Object.keys(edits).length) persist(current);
+  publish();
+});
 
 export function getSettings() {
   return current;
 }
 
-export function updateSettings(patch: Partial<Settings>) {
-  current = { ...current, ...patch };
-  void AsyncStorage.setItem(KEY, JSON.stringify(current)).catch(() => undefined);
-  listeners.forEach((l) => l(current));
+export function updateSettings(patch: SettingsPatch) {
+  current = merge(current, patch);
+  if (beforeLoad) beforeLoad = { ...beforeLoad, ...patch, notify: { ...beforeLoad.notify, ...patch.notify } };
+  else persist(current);
+  publish();
 }
 
-export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
-  const [s, setS] = useState(current);
-  useEffect(() => {
-    listeners.add(setS);
-    return () => {
-      listeners.delete(setS);
-    };
-  }, []);
-  return [s, updateSettings];
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useSettings(): [Settings, typeof updateSettings] {
+  return [useSyncExternalStore(subscribe, getSettings, getSettings), updateSettings];
 }
 
 export function haptic(kind: "light" | "success" | "warning") {
   if (!current.haptics) return;
-  if (kind === "light") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  else void Haptics.notificationAsync(kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+  const effect = kind === "light"
+    ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+    : Haptics.notificationAsync(kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+  void effect.catch(() => undefined);
 }

@@ -16,7 +16,7 @@ import type { AbilityKey, DeviceFix, GameEvent } from "./types";
 import { applyEvent, fromView, pruneExpired, streamsFor, withDevice, type GameState, type GameView, type MarkerKind } from "./state";
 
 export interface GameApi {
-  gameView: (id: string) => Promise<GameView>;
+  gameView: (id: string, signal?: AbortSignal) => Promise<GameView>;
   serverTime: () => Promise<number>;
   tick: (id: string) => Promise<unknown>;
   heartbeat: (id: string, health?: HealthReport) => Promise<{ server_now: number }>;
@@ -62,6 +62,9 @@ export interface ControllerSnapshot {
 
 type Listener = () => void;
 
+const VIEW_TIMEOUT_MS = 15_000;
+const MAX_BUFFERED_EVENTS = 512;
+
 export class GameController {
   readonly clock = new ServerClock();
   private seq = new StreamSequencer<GameEvent>();
@@ -72,14 +75,18 @@ export class GameController {
     uplink: { status: "idle", lastSentAt: null, lastError: null, outOfZone: false },
   };
   private listeners = new Set<Listener>();
-  private loading = false;
+  private loadRequest: AbortController | null = null;
   private reloadRequested = false;
   private buffer: GameEvent[] = [];
+  private bufferOverflowed = false;
   private resyncTimer: ReturnType<typeof setTimeout> | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private latestFix: DeviceFix | null = null;
   private sendingFix = false;
+  private locationSharing = true;
+  private safetyStopped = false;
+  private latestFixTimestamp = -Infinity;
   private lastSendAt = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   onEvent: ((ev: GameEvent, s: GameState) => void) | null = null;
@@ -113,15 +120,18 @@ export class GameController {
   }
 
   private set(patch: Partial<ControllerSnapshot>) {
+    if (this.disposed) return;
     this.snapshot = { ...this.snapshot, ...patch };
     this.listeners.forEach((l) => l());
   }
 
   dispose() {
     this.disposed = true;
+    this.loadRequest?.abort();
+    this.setLocationSharing(false);
+    this.buffer = [];
     if (this.resyncTimer) clearTimeout(this.resyncTimer);
     if (this.gapTimer) clearTimeout(this.gapTimer);
-    if (this.sendTimer) clearTimeout(this.sendTimer);
     this.listeners.clear();
   }
 
@@ -140,24 +150,30 @@ export class GameController {
 
   load = async (): Promise<void> => {
     if (this.disposed) return;
-    if (this.loading) {
+    if (this.loadRequest) {
       this.reloadRequested = true;
       return;
     }
-    this.loading = true;
+    const request = new AbortController();
+    this.loadRequest = request;
+    const timeout = setTimeout(() => request.abort(), VIEW_TIMEOUT_MS);
     try {
       const t0 = Date.now();
-      const view = await this.api.gameView(this.gameId);
+      const view = await this.api.gameView(this.gameId, request.signal);
+      if (this.disposed) return;
+      if (request.signal.aborted) throw new AppError("E_NETWORK");
       this.clock.observe(t0, view.server_now, Date.now());
       this.seq.reset(streamsFor(view));
       this.set({ state: fromView(view, this.snapshot.state?.device ?? null), error: null });
     } catch (e) {
-      this.set({ error: toAppError(e) });
+      this.set({ error: request.signal.aborted ? new AppError("E_NETWORK") : toAppError(e) });
     } finally {
-      this.loading = false;
+      clearTimeout(timeout);
+      this.loadRequest = null;
     }
     const buffered = this.buffer;
     this.buffer = [];
+    this.bufferOverflowed = false;
     for (const ev of buffered) this.handleEvent(ev);
     if (this.reloadRequested) {
       this.reloadRequested = false;
@@ -166,6 +182,7 @@ export class GameController {
   };
 
   scheduleResync = (delay = 300) => {
+    if (this.disposed) return;
     if (this.resyncTimer) clearTimeout(this.resyncTimer);
     this.resyncTimer = setTimeout(() => {
       this.resyncTimer = null;
@@ -175,10 +192,18 @@ export class GameController {
 
   handleEvent = (ev: GameEvent) => {
     if (this.disposed) return;
-    if (!this.snapshot.state || this.loading) {
+    if (this.loadRequest) {
+      if (this.bufferOverflowed) return;
+      if (this.buffer.length >= MAX_BUFFERED_EVENTS) {
+        this.buffer = [];
+        this.bufferOverflowed = true;
+        this.reloadRequested = true;
+        return;
+      }
       this.buffer.push(ev);
       return;
     }
+    if (!this.snapshot.state) return;
     const r = this.seq.push(ev);
     if (r.kind === "apply") {
       this.deliver(r.events);
@@ -255,6 +280,8 @@ export class GameController {
    * le serveur refuse plus de 3 envois en 3 s.
    */
   submitFix = (fix: DeviceFix) => {
+    if (this.disposed || !this.shouldTrack() || !Number.isFinite(fix.timestamp) || fix.timestamp <= this.latestFixTimestamp) return;
+    this.latestFixTimestamp = fix.timestamp;
     this.latestFix = fix;
     const s = this.snapshot.state;
     if (s) this.set({ state: withDevice(s, fix) });
@@ -270,7 +297,12 @@ export class GameController {
   private async flushFix() {
     if (this.sendingFix || !this.latestFix || this.disposed || this.sendTimer) return;
     const s = this.snapshot.state;
-    if (!s || s.game.phase === "finished" || s.me.status !== "active") return;
+    if (!s || !this.shouldTrack()) return;
+    // Le serveur refuse les mesures de plus de deux minutes. Ne rejoue pas un ancien point.
+    if (Date.now() - this.latestFix.timestamp >= 120_000) {
+      this.latestFix = null;
+      return;
+    }
     const wait = this.lastSendAt + this.sendIntervalMs() - Date.now();
     if (wait > 0) {
       this.sendTimer = setTimeout(() => {
@@ -288,14 +320,19 @@ export class GameController {
       // Horodatage converti sur l'horloge serveur (téléphones mal réglés).
       const serverTs = fix.timestamp + this.clock.offset;
       const r = await this.api.reportPosition(this.gameId, { ...fix, timestamp: serverTs });
-      this.set({
-        uplink: { status: "ok", lastSentAt: r.server_now, lastError: null, outOfZone: !!r.out_of_zone },
-      });
+      if (this.shouldTrack()) {
+        this.set({ uplink: r.accepted
+          ? { status: "ok", lastSentAt: r.server_now, lastError: null, outOfZone: !!r.out_of_zone }
+          : { ...this.snapshot.uplink, status: "rejected", lastError: "E_STALE_POSITION" } });
+      }
     } catch (e) {
       const err = toAppError(e);
       const offline = err.code === "E_NETWORK";
-      this.set({ uplink: { ...this.snapshot.uplink, status: offline ? "offline" : "rejected", lastError: err.code } });
-      if (["E_NOT_ACTIVE", "E_GAME_FINISHED", "E_CONSENT_REQUIRED"].includes(err.code)) this.scheduleResync(0);
+      if (this.shouldTrack()) this.set({ uplink: { ...this.snapshot.uplink, status: offline ? "offline" : "rejected", lastError: err.code } });
+      if (["E_NOT_ACTIVE", "E_GAME_FINISHED", "E_CONSENT_REQUIRED", "E_NOT_PARTICIPANT"].includes(err.code)) {
+        this.setLocationSharing(false);
+        this.scheduleResync(0);
+      }
     } finally {
       this.sendingFix = false;
     }
@@ -306,17 +343,27 @@ export class GameController {
   /** Vrai si le suivi doit tourner (partie en cours, joueur actif). */
   shouldTrack(): boolean {
     const s = this.snapshot.state;
-    return !!s && s.game.phase !== "finished" && s.me.status === "active";
+    return this.locationSharing && !this.safetyStopped && !!s && s.game.phase !== "finished" && s.me.status === "active";
+  }
+
+  /** Coupe aussi les mesures déjà en file d'attente. */
+  setLocationSharing(enabled: boolean) {
+    this.locationSharing = enabled && !this.safetyStopped;
+    if (this.locationSharing) return;
+    this.latestFix = null;
+    if (this.sendTimer) clearTimeout(this.sendTimer);
+    this.sendTimer = null;
   }
 
   // ----- Actions ----------------------------------------------------------------
   private async act<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
+    if (this.disposed) return null;
     this.set({ pending: name });
     try {
       return await fn();
     } catch (e) {
       const err = toAppError(e);
-      this.onError?.(err);
+      if (!this.disposed) this.onError?.(err);
       if (["E_NOT_ACTIVE", "E_PHASE"].includes(err.code)) this.scheduleResync(0);
       return null;
     } finally {
@@ -373,11 +420,14 @@ export class GameController {
   resume = async () => void (await this.act("resume", () => this.api.resume(this.gameId)));
   abort = async () => void (await this.act("abort", () => this.api.abort(this.gameId)));
   leave = async () => void (await this.act("leave", () => this.api.leaveGame(this.gameId)));
-  safetyStop = async () => {
-    this.latestFix = null;
-    if (this.sendTimer) clearTimeout(this.sendTimer);
-    this.sendTimer = null;
-    await this.act("safety", () => this.api.safetyStop(this.gameId));
-    await this.load();
+  safetyStop = async (): Promise<boolean> => {
+    this.safetyStopped = true;
+    this.setLocationSharing(false);
+    const ok = await this.act("safety", async () => {
+      await this.api.safetyStop(this.gameId);
+      return true;
+    });
+    if (ok) this.scheduleResync(0);
+    return !!ok;
   };
 }

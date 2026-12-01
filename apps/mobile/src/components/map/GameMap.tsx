@@ -26,7 +26,7 @@ import {
 } from "@traque/shared";
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { T } from "../ui";
+import { Button, T } from "../ui";
 import { mapProvider } from "../../lib/env";
 import { colors } from "../../theme";
 
@@ -55,6 +55,7 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
   const camera = useRef<CameraRef>(null);
   const zone = state.game.zone;
   const [failed, setFailed] = useState(false);
+  const [mapAttempt, setMapAttempt] = useState(0);
   const bounds = useMemo(() => zoneBounds(zone, zone.radius_m, 0.08), [zone]);
   const initialView = useMemo(() => ({ bounds: [bounds.sw[0], bounds.sw[1], bounds.ne[0], bounds.ne[1]] as [number, number, number, number] }), [bounds]);
   const maxBounds = useMemo(() => {
@@ -110,6 +111,7 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
   return (
     <View style={StyleSheet.absoluteFill} accessibilityLabel="Carte de la partie" accessible={false}>
       <Map
+        key={mapAttempt}
         style={StyleSheet.absoluteFill}
         mapStyle={mapStyle}
         attribution
@@ -245,8 +247,12 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
         </GeoJSONSource>
       </Map>
       {failed ? (
-        <View style={styles.failed} pointerEvents="none">
-          <T v="small" color={colors.ivory}>Fond de carte indisponible (réseau ou serveur de tuiles). Les joueurs, la zone et le radar restent affichés.</T>
+        <View style={styles.failed}>
+          <T v="small" color={colors.ivory}>Fond de carte indisponible. Vérifiez le réseau avant de réessayer.</T>
+          <Button label="Recharger la carte" small variant="secondary" onPress={() => {
+            setFailed(false);
+            setMapAttempt((n) => n + 1);
+          }} />
         </View>
       ) : null}
     </View>
@@ -255,5 +261,5 @@ export const GameMap = memo(forwardRef<GameMapHandle, GameMapProps>(function Gam
 
 const ATTRIBUTION_POSITION = { bottom: 8, left: 8 };
 const styles = StyleSheet.create({
-  failed: { position: "absolute", left: 16, right: 16, top: "38%", backgroundColor: "rgba(16,19,25,0.94)", borderRadius: 12, padding: 12 },
+  failed: { position: "absolute", left: 16, right: 16, top: "38%", backgroundColor: "rgba(16,19,25,0.94)", borderRadius: 12, padding: 12, gap: 8 },
 });
