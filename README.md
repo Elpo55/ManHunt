@@ -31,7 +31,7 @@ npm run mobile
 | `tests` | Tests Vitest et scénarios PostgreSQL locaux avec PGlite |
 | `releases` | APK Android archivés avec leurs notes et rapports de build |
 
-La dernière version Android archivée est [1.2.0, build 10200](releases/v1.2.0/BUILD_REPORT.md). Le [changelog](CHANGELOG.md) distingue les changements du code courant des versions archivées.
+La dernière version Android archivée est [1.2.1, build 10201](releases/v1.2.1/BUILD_REPORT.md). Le [changelog](CHANGELOG.md) distingue les changements du code courant des versions archivées.
 
 ## Documentation
 

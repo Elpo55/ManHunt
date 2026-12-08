@@ -1,6 +1,8 @@
 # Changelog
 
-## [Non publié]
+## [1.2.1] — 2026-12-08
+
+Intègre les corrections de stabilisation (PR #1) à la version 1.2.0 (animation de lancement). Aucun changement serveur. Build Android : 10201.
 
 ### Jeu et compte
 

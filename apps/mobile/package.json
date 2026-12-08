@@ -1,6 +1,6 @@
 {
   "name": "@traque/mobile",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/barlow": "^0.4.1",
