@@ -292,6 +292,8 @@ describe("sécurité et confidentialité", () => {
     const [f1] = f.fugitives;
     await report(f.db, f.gameId, f1, 10, 10);
     await f.db.as(f1).rpc("safety_stop", { p_game: f.gameId });
+    // Le premier appel peut réussir alors que le mobile perd sa réponse.
+    await f.db.as(f1).rpc("safety_stop", { p_game: f.gameId });
     expect((await playerRow(f.db, f.gameId, f1)).status).toBe("abandoned");
     expect(await f.db.sql(`select * from private.player_positions where user_id = $1`, [f1.id])).toHaveLength(0);
     expect(await f.db.sql(`select * from private.position_history where user_id = $1`, [f1.id])).toHaveLength(0);

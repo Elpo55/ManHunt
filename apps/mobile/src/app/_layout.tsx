@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LaunchIntro } from "../components/LaunchIntro";
 import { ActionSheetProvider, ToastProvider } from "../components/ui";
-import { gameApi } from "../lib/api";
 import { AuthProvider } from "../lib/auth";
 // Ce module déclare la tâche GPS (TaskManager.defineTask) dès son import.
 import { cleanupOrphanTracking } from "../lib/location/tracking";
@@ -19,7 +18,7 @@ import { colors, fonts } from "../theme";
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
+  const [loaded, fontError] = useFonts({
     Barlow_400Regular,
     Barlow_500Medium,
     Barlow_600SemiBold,
@@ -32,18 +31,12 @@ export default function RootLayout() {
   const [intro, setIntro] = useState(true);
 
   useEffect(() => {
-    if (loaded) void SplashScreen.hideAsync();
-  }, [loaded]);
+    if (loaded || fontError) void SplashScreen.hideAsync();
+  }, [loaded, fontError]);
 
-  // Un suivi GPS resté actif d'une partie terminée (crash, fermeture) est coupé.
-  useEffect(() => {
-    void cleanupOrphanTracking(async (gameId) => {
-      const v = await gameApi.gameView(gameId);
-      return v.game.phase !== "finished" && v.me.status === "active";
-    });
-  }, []);
+  useEffect(() => { void cleanupOrphanTracking(); }, []);
 
-  if (!loaded) return null;
+  if (!loaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       <AuthProvider>

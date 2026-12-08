@@ -30,21 +30,29 @@ export default function Profile() {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [deleting, setDeleting] = useState(false);
   const router = useRouter();
-  const [history, setHistory] = useState<Row[] | null>(null);
+  const [historyResult, setHistoryResult] = useState<{ uid: string; rows: Row[]; error: boolean } | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
+  const uid = session?.user.id;
+  const history = historyResult?.uid === uid ? historyResult : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    if (!session) return;
-    getSupabase()!
-      .from("game_statistics")
+    const sb = getSupabase();
+    if (!uid || !sb) return;
+    const abort = new AbortController();
+    void sb.from("game_statistics")
       .select("game_id,initial_team,outcome,captures,survival_seconds,distance,score,counted")
-      .eq("user_id", session.user.id)
+      .eq("user_id", uid)
       .order("created_at", { ascending: false })
       .limit(20)
-      .then(({ data }) => setHistory((data as Row[]) ?? []));
-  }, [session]);
+      .abortSignal(abort.signal)
+      .then(({ data, error }) => {
+        if (!abort.signal.aborted) setHistoryResult({ uid, rows: (data as Row[] | null) ?? [], error: !!error });
+      });
+    return () => abort.abort();
+  }, [uid, historyAttempt]);
 
   const p = profile;
   return (
@@ -64,10 +72,18 @@ export default function Profile() {
             <ProgressPanels />
             <Panel>
               <SectionTitle>Historique</SectionTitle>
-              {history === null ? null : history.length === 0 ? (
+              {!history ? <T v="small">Chargement de l’historique…</T> : history.error ? (
+                <>
+                  <Notice tone="error">L’historique est indisponible.</Notice>
+                  <Button label="Réessayer" small variant="secondary" onPress={() => {
+                    setHistoryResult(null);
+                    setHistoryAttempt((n) => n + 1);
+                  }} />
+                </>
+              ) : history.rows.length === 0 ? (
                 <T v="small">Vos parties terminées apparaîtront ici.</T>
               ) : (
-                history.map((h) => (
+                history.rows.map((h) => (
                   <View key={h.game_id} style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 44 }}>
                     <T v="small" color={h.outcome === "win" ? colors.fugitive : h.outcome === "loss" ? colors.hunter : colors.fog} style={{ width: 68 }}>
                       {h.outcome === "win" ? "Victoire" : h.outcome === "loss" ? "Défaite" : "Nul"}
@@ -173,7 +189,18 @@ export default function Profile() {
                   p.is_guest ? "Profil invité : sans e-mail lié, il ne pourra pas être récupéré." : "Vous pourrez vous reconnecter avec votre e-mail.",
                   [
                     { text: "Annuler", style: "cancel" },
-                    { text: "Se déconnecter", style: "destructive", onPress: async () => { await signOut(); router.replace("/"); } },
+                    {
+                      text: "Se déconnecter",
+                      style: "destructive",
+                      onPress: async () => {
+                        try {
+                          await signOut();
+                          router.replace("/");
+                        } catch (e) {
+                          Alert.alert("Déconnexion impossible", toAppError(e).message);
+                        }
+                      },
+                    },
                   ],
                 )
               }

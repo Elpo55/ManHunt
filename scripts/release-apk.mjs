@@ -15,7 +15,7 @@
  *   - Clé personnelle : définir les variables d'environnement
  *       TRAQUE_KEYSTORE        chemin absolu du .jks (HORS dépôt)
  *       TRAQUE_KEYSTORE_PASSWORD, TRAQUE_KEY_ALIAS, TRAQUE_KEY_PASSWORD
- *     (voir DEPLOYMENT_GUIDE.md §APK). Les mots de passe ne sont jamais écrits
+ *     (voir DEPLOYMENT_GUIDE.md, section APK Android autonome). Les mots de passe ne sont jamais écrits
  *     sur disque ni dans le rapport.
  *
  * Le build se fait dans un worktree Git du commit courant à un chemin court
@@ -127,13 +127,13 @@ if (!sh("npx", ["--no-install", "expo", "prebuild", "--platform", "android", "--
 
 // CMake : la version la plus récente du SDK fournie avec un ninja >= 1.12 (gère les
 // chemins > 260 caractères sous Windows ; le ninja de CMake 3.22 échoue sur les
-// chemins des modules natifs). Voir DEPLOYMENT_GUIDE.md §0.
+// chemins des modules natifs). Voir DEPLOYMENT_GUIDE.md, section APK Android autonome.
 const cmakeRoot = join(sdk, "cmake");
 const cmakeVer = existsSync(cmakeRoot)
   ? readdirSync(cmakeRoot).filter((v) => /^\d+\.\d+\.\d+$/.test(v)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()
   : null;
 if (isWin && (!cmakeVer || cmakeVer.localeCompare("3.30.0", undefined, { numeric: true }) < 0))
-  fail(`CMake >= 3.30 (avec ninja >= 1.12) requis dans ${cmakeRoot} : voir DEPLOYMENT_GUIDE.md §0.`);
+  fail(`CMake >= 3.30 (avec ninja >= 1.12) requis dans ${cmakeRoot}. Voir DEPLOYMENT_GUIDE.md, section APK Android autonome.`);
 const props = (p) => p.replaceAll("\\", "/");
 const localProps = [`sdk.dir=${props(sdk)}`, cmakeVer ? `cmake.dir=${props(join(cmakeRoot, cmakeVer))}` : null].filter(Boolean);
 writeFileSync(join(android, "local.properties"), localProps.join("\n") + "\n");
@@ -298,44 +298,41 @@ const jdk = (spawnSync(javaBin, ["-version"], { encoding: "utf8" }).stderr || ""
 const expoSdk = JSON.parse(readFileSync(join(ROOT, "node_modules", "expo", "package.json"), "utf8")).version;
 const rn = JSON.parse(readFileSync(join(ROOT, "node_modules", "react-native", "package.json"), "utf8")).version;
 const mins = ((Date.now() - t0) / 60000).toFixed(1);
-const mark = (ok) => (ok === null ? "⏭️ ignoré" : ok ? "✅" : "❌");
+const statusLabel = (ok) => (ok === null ? "ignoré" : ok ? "réussi" : "échoué");
 
 writeFileSync(
   join(outDir, "BUILD_REPORT.md"),
   `# Rapport de build — v${version} (build ${build})
 
-| | |
-|---|---|
+| Champ | Valeur |
+| --- | --- |
 | Date | ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC |
-| Fichier | \`releases/v${version}/${deliveredName}\` (${sizeMb} Mo) |
+| APK | [${deliveredName}](${deliveredName}) (${sizeMb} Mio) |
 | SHA-256 | \`${sha256}\` |
-| Type | **APK release** (bundle JavaScript intégré, sans serveur de développement)${devClient ? " — ⚠️ contient le client de développement" : ""} |
+| Type | **APK release** (bundle JavaScript intégré, sans serveur de développement)${devClient ? " avec client de développement détecté" : ""} |
 | Identifiant | \`${apkPkg}\` |
-| versionName / versionCode | ${apkName} / ${apkCode} ✅ conformes à apps/mobile/package.json |
+| versionName / versionCode | ${apkName} / ${apkCode} |
 | Android | minSdk ${minSdk} · targetSdk ${targetSdk} |
 | Architectures | ${abis} |
-| Signature | ${signing === "debug" ? "⚠️ **clé de DÉBOGAGE** (modèle React Native) — test uniquement, non publiable" : "clé personnelle (TRAQUE_KEYSTORE)"} |
+| Signature | ${signing === "debug" ? "Débogage Android" : "clé personnelle (TRAQUE_KEYSTORE)"} |
 | Certificat | ${certDn} · SHA-256 \`${certSha}\` · schémas ${schemes || "?"} |
 | Commit | \`${commit}\`${dirty ? " + modifications non commitées" : ""} |
 | Outils | Expo SDK ${expoSdk} · React Native ${rn} · ${jdk} · build-tools ${buildTools} · CMake ${cmakeVer ?? "défaut"} |
 | Durée | ${mins} min |
 
 ## Vérifications
-${checks.map((c) => `- ${mark(c.ok)} ${c.name}`).join("\n")}
-- ✅ Compilation Gradle \`assembleRelease\` terminée sans erreur
-- ✅ APK présent, lisible par \`aapt\`, version et identifiant conformes
-- ✅ Signature vérifiée par \`apksigner verify\`
-- ✅ Configuration Supabase publique intégrée au bundle (URL du projet présente)
-- ✅ Aucun secret dans le bundle : ${secretCheck}
+${checks.map((c) => `- ${c.name} (${statusLabel(c.ok)})`).join("\n")}
+- Compilation Gradle \`assembleRelease\` réussie.
+- Version et identifiant vérifiés avec \`aapt\`.
+- Signature vérifiée avec \`apksigner\`.
+- Configuration Supabase publique présente dans le bundle.
+- Vérification du bundle (${secretCheck}).
 - Installation sur téléphone : ${install}
 
 ## Permissions déclarées
 ${perms.map((p) => `\`${p}\``).join(", ")}
 
-## Installation
-1. Copier \`${deliveredName}\` sur le téléphone (câble, Drive, e-mail…), ou \`adb install -r releases/v${version}/${deliveredName}\`.
-2. Ouvrir le fichier, autoriser « Installer des applications inconnues » pour l'application utilisée.
-3. Une version précédente **signée avec la même clé** est mise à jour en conservant la session. Si Android refuse (« conflit de signature »), désinstaller l'ancienne version d'abord.
+Voir le [guide de compilation](../../DEPLOYMENT_GUIDE.md#apk-android-autonome) pour l’installation.
 `,
 );
 

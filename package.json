@@ -2,6 +2,9 @@
   "name": "projet-traque",
   "version": "1.2.0",
   "private": true,
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
+  },
   "description": "Jeu de traque géolocalisé multijoueur (Android / iOS) — monorepo.",
   "workspaces": [
     "packages/*",
@@ -28,6 +31,10 @@
   },
   "overrides": {
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "cross-spawn": "7.1.2",
+    "@expo/fingerprint": {
+      "minimatch": "11.0.9"
+    }
   }
 }

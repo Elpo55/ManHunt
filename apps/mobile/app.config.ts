@@ -42,6 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: NAME,
   slug: "projet-traque",
   scheme: "manhunt",
+  platforms: ["android", "ios"],
   version: VERSION,
   orientation: "portrait",
   icon: "./assets/icon.png",

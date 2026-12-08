@@ -14,15 +14,17 @@
  *    sécurité, à la déconnexion et quand on quitte l'écran de jeu ;
  *  - la fréquence d'envoi est limitée (intervalle de la partie, 3 s minimum).
  *
- * Limites réelles (documentées dans docs/MIGRATION_MOBILE_GPS.md §6) : iOS
+ * Limites réelles (documentées dans docs/SECURITY.md) : iOS
  * peut espacer les mises à jour en arrière-plan ; certains Android coupent
  * les applications ; si l'utilisateur ferme l'application, le suivi s'arrête.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
+import { AppState } from "react-native";
 import type { DeviceFix } from "@traque/shared";
 import { gameApi } from "../api";
+import { getSupabase } from "../supabase";
 
 export const BACKGROUND_TASK = "traque-background-location";
 const ACTIVE_KEY = "traque.activeTracking";
@@ -30,7 +32,7 @@ const ACTIVE_KEY = "traque.activeTracking";
 interface ActiveTracking {
   gameId: string;
   intervalS: number;
-  startedAt: number;
+  userId: string;
   /** décalage horloge serveur - appareil (ms) */
   offsetMs: number;
 }
@@ -39,6 +41,26 @@ type FixListener = (fix: DeviceFix) => void;
 let listener: FixListener | null = null;
 let watch: Location.LocationSubscription | null = null;
 let lastBackgroundSend = 0;
+let backgroundRunning = false;
+const pendingStops = new Set<string>();
+const stopKey = (gameId: string, userId: string) => `traque.safetyStop.${userId}.${gameId}`;
+
+export async function hasPendingSafetyStop(gameId: string, userId: string): Promise<boolean> {
+  const key = stopKey(gameId, userId);
+  return pendingStops.has(key) || (await AsyncStorage.getItem(key)) === "1";
+}
+
+export async function rememberSafetyStop(gameId: string, userId: string) {
+  const key = stopKey(gameId, userId);
+  pendingStops.add(key);
+  await AsyncStorage.setItem(key, "1");
+}
+
+export async function clearPendingSafetyStop(gameId: string, userId: string) {
+  const key = stopKey(gameId, userId);
+  await AsyncStorage.removeItem(key);
+  pendingStops.delete(key);
+}
 
 export function toFix(l: Location.LocationObject): DeviceFix {
   return {
@@ -58,14 +80,29 @@ export function toFix(l: Location.LocationObject): DeviceFix {
  */
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(BACKGROUND_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
+  const gen = generation;
   const active = await readActive();
+  if (gen !== generation) return;
   if (!active) {
-    await stopBackgroundUpdates();
+    if (gen === 0) await stopTracking();
     return;
   }
   const fix = toFix(data.locations[data.locations.length - 1]);
   if (listener) {
-    listener(fix);
+    if (AppState.currentState !== "active") listener(fix);
+    return;
+  }
+  // Une tâche lancée sans interface doit retrouver le même compte et le même consentement local.
+  if (gen !== 0 || Date.now() - fix.timestamp >= 120_000) return;
+  try {
+    const auth = await getSupabase()?.auth.getSession();
+    const blocked = await hasPendingSafetyStop(active.gameId, active.userId);
+    if (gen !== generation) return;
+    if (auth?.data.session?.user.id !== active.userId || blocked) {
+      await stopTracking();
+      return;
+    }
+  } catch {
     return;
   }
   if (Date.now() - lastBackgroundSend < active.intervalS * 1000) return;
@@ -75,7 +112,7 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(BACKGROUND_TASK
   } catch (e) {
     const code = (e as { code?: string }).code;
     // Partie finie, joueur éliminé ou consentement retiré : arrêt immédiat.
-    if (code && ["E_GAME_FINISHED", "E_NOT_ACTIVE", "E_CONSENT_REQUIRED", "E_NOT_PARTICIPANT"].includes(code)) {
+    if (gen === generation && code && ["E_GAME_FINISHED", "E_NOT_ACTIVE", "E_CONSENT_REQUIRED", "E_NOT_PARTICIPANT"].includes(code)) {
       await stopTracking();
     }
   }
@@ -84,7 +121,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(BACKGROUND_TASK
 async function readActive(): Promise<ActiveTracking | null> {
   try {
     const raw = await AsyncStorage.getItem(ACTIVE_KEY);
-    return raw ? (JSON.parse(raw) as ActiveTracking) : null;
+    const active = raw ? (JSON.parse(raw) as ActiveTracking | null) : null;
+    return active?.gameId && active.userId && Number.isFinite(active.intervalS) ? active : null;
   } catch {
     return null;
   }
@@ -118,28 +156,34 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Démarre le suivi pour une partie. N'appelle jamais les invites de permission. */
-export function startTracking(gameId: string, intervalS: number, offsetMs: number, onFix: FixListener): Promise<TrackingResult> {
+export function startTracking(gameId: string, userId: string, intervalS: number, offsetMs: number, onFix: FixListener): Promise<TrackingResult> {
   const gen = ++generation;
+  listener = null;
   return serialized(async () => {
-    // Un arrêt (ou un autre démarrage) a été demandé entre-temps : rien à faire.
-    if (gen !== generation) return { foreground: false, background: false };
-    listener = onFix;
+    const stopped = { foreground: false, background: false };
+    if (gen !== generation) return stopped;
+    await closeTracking();
     const interval = Math.max(3, intervalS) * 1000;
-    await AsyncStorage.setItem(ACTIVE_KEY, JSON.stringify({ gameId, intervalS: Math.max(3, intervalS), startedAt: Date.now(), offsetMs } satisfies ActiveTracking));
+    try {
+      const fg = await Location.getForegroundPermissionsAsync();
+      if (!fg.granted || gen !== generation) return stopped;
+      listener = onFix;
+      watch = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, timeInterval: interval, distanceInterval: 3, mayShowUserSettingsDialog: false },
+        (l) => {
+          if (gen === generation && (!backgroundRunning || AppState.currentState === "active")) listener?.(toFix(l));
+        },
+      );
+    } catch {
+      await closeTracking();
+      return stopped;
+    }
 
-    const fg = await Location.getForegroundPermissionsAsync();
-    if (!fg.granted) return { foreground: false, background: false };
-
-    watch?.remove();
-    watch = await Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.High, timeInterval: interval, distanceInterval: 3, mayShowUserSettingsDialog: true },
-      (l) => listener?.(toFix(l)),
-    );
-
-    let background = false;
-    const bg = await Location.getBackgroundPermissionsAsync();
-    if (bg.granted) {
-      try {
+    try {
+      const bg = await Location.getBackgroundPermissionsAsync();
+      if (bg.granted && gen === generation) {
+        await AsyncStorage.setItem(ACTIVE_KEY, JSON.stringify({ gameId, userId, intervalS: interval / 1000, offsetMs } satisfies ActiveTracking));
+        if (gen !== generation) return stopped;
         await Location.startLocationUpdatesAsync(BACKGROUND_TASK, {
           accuracy: Location.Accuracy.High,
           timeInterval: interval,
@@ -154,12 +198,13 @@ export function startTracking(gameId: string, intervalS: number, offsetMs: numbe
             killServiceOnDestroy: true,
           },
         });
-        background = true;
-      } catch {
-        background = false; // repli : premier plan seulement
+        backgroundRunning = true;
       }
+    } catch {
+      await stopBackgroundUpdates();
+      await AsyncStorage.removeItem(ACTIVE_KEY).catch(() => undefined);
     }
-    return { foreground: true, background };
+    return gen === generation ? { foreground: true, background: backgroundRunning } : stopped;
   });
 }
 
@@ -168,22 +213,20 @@ export function stopTracking(): Promise<void> {
   ++generation;
   // Effet immédiat : plus aucune mesure n'est transmise, même avant la fin de la file.
   listener = null;
-  return serialized(async () => {
-    listener = null;
-    watch?.remove();
-    watch = null;
-    await AsyncStorage.removeItem(ACTIVE_KEY).catch(() => undefined);
-    await stopBackgroundUpdates();
-  });
+  return serialized(closeTracking);
 }
 
-/** À l'ouverture de l'application : coupe un suivi orphelin (partie terminée, crash…). */
-export async function cleanupOrphanTracking(isGameStillActive: (gameId: string) => Promise<boolean>) {
-  const active = await readActive();
-  if (!active) {
-    await stopBackgroundUpdates();
-    return;
-  }
-  const stillActive = await isGameStillActive(active.gameId).catch(() => false);
-  if (!stillActive) await stopTracking();
+async function closeTracking() {
+  listener = null;
+  watch?.remove();
+  watch = null;
+  backgroundRunning = false;
+  lastBackgroundSend = 0;
+  await AsyncStorage.removeItem(ACTIVE_KEY).catch(() => undefined);
+  await stopBackgroundUpdates();
+}
+
+/** À l'ouverture de l'interface, le suivi repart depuis l'écran de partie. */
+export function cleanupOrphanTracking() {
+  if (generation === 0) return stopTracking();
 }

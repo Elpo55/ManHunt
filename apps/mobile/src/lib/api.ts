@@ -16,19 +16,20 @@ import {
 import { APP_VERSION } from "./env";
 import { getSupabase } from "./supabase";
 
-export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function rpc<T>(fn: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const sb = getSupabase();
   if (!sb) throw new AppError("E_NOT_CONFIGURED");
   let res;
   try {
-    res = await sb.rpc(fn, args);
+    const request = sb.rpc(fn, args);
+    res = await (signal ? request.abortSignal(signal) : request);
   } catch (e) {
     throw toAppError(e);
   }
   if (res.error) {
     const err = toAppError(res.error);
     // Erreur inattendue : remontée (anonymisée, limitée) au tableau de bord d'administration.
-    if (err.code === "E_INTERNAL" && fn !== "log_client_error") {
+    if (!signal?.aborted && err.code === "E_INTERNAL" && fn !== "log_client_error") {
       void sb.rpc("log_client_error", { p_code: err.code, p_context: `${fn}: ${err.message}`.slice(0, 300), p_app_version: APP_VERSION }).then(
         () => undefined,
         () => undefined,
@@ -236,10 +237,10 @@ export const api = {
   reportPlayer: (target: string | null, category: string, message: string, game?: string | null, room?: string | null) =>
     rpc<{ id: string }>("report_player", { p_target: target, p_category: category, p_message: message, p_game: game ?? null, p_room: room ?? null }),
   achievements: () => rpc<Achievement[]>("get_my_achievements"),
-  myGameResult: (game: string) => rpc<MyGameResult | null>("get_my_game_result", { p_game: game }),
+  myGameResult: (game: string, signal?: AbortSignal) => rpc<MyGameResult | null>("get_my_game_result", { p_game: game }, signal),
   acceptSafetyRules: (version: number) => rpc<{ version: number; accepted_at: number }>("accept_safety_rules", { p_version: version }),
   myStats: () => rpc<{ streak: number; best_streak: number; objectives: number; by_mode: Record<string, ModeStats> }>("get_my_stats"),
-  replay: (game: string) => rpc<ReplayData>("get_replay", { p_game: game }),
+  replay: (game: string, signal?: AbortSignal) => rpc<ReplayData>("get_replay", { p_game: game }, signal),
   spectator: (game: string) => rpc<SpectatorView>("get_spectator_view", { p_game: game }),
   /** Droit à l'effacement (RGPD) : supprime définitivement le compte et ses données. */
   deleteMyAccount: () => rpc<void>("delete_my_account", { p_confirm: "SUPPRIMER" }),
@@ -311,7 +312,7 @@ export const adminApi = {
 
 /** Implémentation de l'API attendue par le contrôleur de partie partagé. */
 export const gameApi: GameApi = {
-  gameView: (g) => rpc<GameView>("get_game_view", { p_game: g }),
+  gameView: (g, signal) => rpc<GameView>("get_game_view", { p_game: g }, signal),
   serverTime: () => rpc<number>("server_time"),
   tick: (g) => rpc("game_tick", { p_game: g }),
   heartbeat: (g, h?: HealthReport) =>

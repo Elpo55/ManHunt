@@ -1,142 +1,67 @@
-# Guide de configuration des services
+# Configurer ManHunt
 
-Durée : ~45 min. Coût : 0 € (les seules options payantes, Apple et Google Play, sont signalées et facultatives au départ).
+## Supabase
 
-> Les noms de menus correspondent aux interfaces connues fin 2026. Si un libellé a changé, cherchez le terme entre guillemets dans la page.
+Utilisez un projet de développement séparé pour les essais. L’application attend une URL HTTPS et la clé publique du projet (`publishable` ou `anon`). Le mot de passe PostgreSQL, la clé `service_role` et les identifiants SMTP restent côté serveur.
 
----
+Depuis la racine du dépôt, authentifiez la CLI Supabase, liez le projet et examinez les migrations en attente.
 
-## 1. Supabase (serveur du jeu)
-
-### 1.1 Compte et projet
-1. https://supabase.com → **Start your project** → **Continue with GitHub** (ou e-mail).
-2. Organisation : **Type** *Personal*, **Plan** **Free**.
-3. **New project** : nom `projet-traque`, **Database Password** → **Generate a password** (à conserver), **Region** la plus proche de vos joueurs (ex. *West EU (Paris)*), **Create new project**.
-
-### 1.2 Identifiants (publics)
-| Valeur | Où | Variable |
-|--------|----|----------|
-| URL | bouton **Connect** ou **Project Settings → Data API → Project URL** | `EXPO_PUBLIC_SUPABASE_URL` |
-| Clé publique | **Project Settings → API Keys** : *anon public* (onglet *Legacy API Keys*) ou *Publishable key* `sb_publishable_…` | `EXPO_PUBLIC_SUPABASE_ANON_KEY` |
-
-⚠️ Jamais la clé **service_role** ni une **Secret key** (`sb_secret_…`). Notez aussi le *Project ref* (`xxxx` dans `https://xxxx.supabase.co`).
-
-### 1.3 Créer la base (migrations)
-À la racine du dépôt :
-```bash
+```sh
 npx supabase login
-npx supabase link --project-ref xxxx      # mot de passe de la base demandé
-npx supabase db push                      # applique supabase/migrations/0100 → 0900
+npx supabase link --project-ref VOTRE_REF
+npx supabase db push --dry-run --remote
 ```
-Sans terminal : **SQL Editor → New query**, collez chaque fichier de `supabase/migrations/` **dans l'ordre** (0100 à 0900), **Run** à chaque fois.
 
-✅ **Table Editor** : 13 tables publiques, toutes « RLS enabled » ; `abilities` contient 8 lignes (dont 2 désactivées : `sprint`, `barrier`). Le schéma `private` contient `player_positions` et `position_history`.
+Appliquez les migrations avec `npx supabase db push --remote` après avoir vérifié le projet ciblé. Sur une base existante, consultez l’historique avant de modifier les migrations. Les fichiers de `supabase/migrations/` s’appliquent dans leur ordre chronologique. [Documentation Supabase CLI](https://supabase.com/docs/guides/local-development/local-and-hosted-projects)
 
-### 1.4 Authentification
-1. **Authentication → Sign In / Providers** :
-   - **Allow anonymous sign-ins** : **activé** (mode invité).
-   - **Email** : laissez activé ; désactivez **Confirm email** pour un groupe d'amis (le service d'e-mail intégré n'envoie que quelques messages par heure, et le lien de confirmation n'ouvre pas l'application).
-2. **Authentication → Rate Limits** (facultatif) : augmentez « anonymous users » si beaucoup d'amis s'inscrivent depuis le même Wi-Fi.
+### Authentification et e-mails
 
-### 1.4 bis Envoi des e-mails (codes à 6 chiffres) — configuré en v0.5.0
-Le service d'e-mails intégré de Supabase n'envoie que 2 e-mails/h et seulement aux membres de l'organisation : un serveur SMTP est nécessaire.
-Configuration actuelle : compte Gmail dédié + mot de passe d'application (myaccount.google.com/apppasswords, validation en deux étapes requise), Supabase > Authentication > Emails > SMTP : `smtp.gmail.com`, port 465, expéditeur « Manhunt ». Codes : 6 chiffres, 15 min ; « Confirm email » activé ; modèles « Confirm signup », « Change email », « Reset password » en français contenant `{{ .Token }}`. Limite : 30 e-mails/h (Supabase), ~500/jour (Gmail).
+- Activez les connexions anonymes pour **Jouer en invité**.
+- Activez le fournisseur e-mail et la confirmation d’adresse pour l’inscription par code. Utilisez `{{ .Token }}` dans les modèles de confirmation d’inscription, de changement d’adresse et de réinitialisation de mot de passe. L’application attend six chiffres.
+- Configurez un fournisseur SMTP pour vos testeurs. Le service SMTP par défaut de Supabase limite les destinataires et le volume. Choisissez une durée de validité et des limites d’envoi adaptées au projet. [Modèles d’e-mails](https://supabase.com/docs/guides/auth/auth-email-templates) · [SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 
-### 1.5 Realtime
-**Realtime → Settings** (ou **Project Settings → Realtime**) : désactivez **Allow public access** → **Save**. Les canaux privés et leurs autorisations sont créés par les migrations.
+Par défaut, le fichier `supabase/config.toml` désactive la confirmation e-mail sur la pile locale. Les tests PGlite n’exercent pas l’envoi des codes.
 
-### 1.6 Tâches planifiées (recommandé pour la confidentialité)
-**Database → Extensions → pg_cron → Enable**, puis **SQL Editor** : collez `supabase/optional/pg_cron_jobs.sql` → **Run**. Effet : effacement automatique quotidien des positions brutes (> 24 h après la partie) et fin des parties abandonnées par tous.
+### Realtime et nettoyage
 
-### 1.7 Compte administrateur
-Après votre première connexion dans l'application : **Authentication → Users** → copiez votre *User UID*, puis **SQL Editor** :
+Configurez le projet pour les canaux privés. Les migrations définissent les droits de lecture par salon et par audience de jeu. Le schéma `private` reste hors de l’API publique.
+
+Activez `pg_cron`, puis appliquez [le script de maintenance](supabase/optional/pg_cron_jobs.sql) sur le projet cible. Vérifiez la présence de `pt-tick` et `pt-cleanup` dans `cron.job`. Le premier avance les parties sans client connecté. Le second purge notamment les traces arrivées à échéance. [Rétention](docs/SECURITY.md#rétention-et-retrait)
+
+### Premier propriétaire
+
+Sur une base vierge, connectez le compte qui doit administrer ManHunt. Vérifiez son UUID dans Auth. Affectez le rôle `owner` à son profil depuis l’éditeur SQL du projet si aucun propriétaire n’existe. Le déclencheur du schéma synchronise la colonne historique `is_admin`.
+
 ```sql
-update public.profiles set is_admin = true where id = 'VOTRE-USER-UID';
+update public.profiles
+set role = 'owner'
+where id = 'UUID_DU_COMPTE'
+  and not exists (select 1 from public.profiles where role = 'owner');
 ```
-L'écran **Réglages** affiche alors la consommation des quotas.
 
----
+## Application et carte
 
-## 2. Cartographie
+Copiez [l’exemple d’environnement](apps/mobile/.env.example) vers `apps/mobile/.env`. Ce dernier est ignoré par Git.
 
-Rien à faire par défaut : **OpenFreeMap** (tuiles OpenStreetMap, sans compte ni clé) est utilisé.
-
-Option plus robuste (fournisseur avec engagement de service) — **MapTiler** :
-1. https://cloud.maptiler.com → compte gratuit → **API Keys** → copiez la clé.
-2. Restreignez-la : *Allowed HTTP origins / app identifiers* → votre identifiant d'application (`APP_BUNDLE_ID`).
-3. Variables : `EXPO_PUBLIC_MAP_PROVIDER=maptiler`, `EXPO_PUBLIC_MAPTILER_KEY=…`.
-
-Serveur personnel (Protomaps/OpenMapTiles compatible) : `EXPO_PUBLIC_MAP_PROVIDER=custom`, `EXPO_PUBLIC_MAP_TILES_URL=<TileJSON>`.
-
----
-
-## 3. Variables de l'application
-
-### Développement
-```bash
+```sh
 cp apps/mobile/.env.example apps/mobile/.env
 ```
-Renseignez `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `APP_BUNDLE_ID` (identifiant unique à vous, ex. `com.prenomnom.traque` — **définitif une fois publié**). Ce fichier est ignoré par Git.
 
-### Builds EAS
-Les variables `EXPO_PUBLIC_*` sont intégrées **au moment de la compilation**. Définissez-les sur expo.dev (étape 4.3) pour les environnements *development*, *preview* et *production*.
+| Variable | Usage |
+| --- | --- |
+| `EXPO_PUBLIC_SUPABASE_URL` | URL HTTPS du projet |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Clé publique Supabase |
+| `APP_BUNDLE_ID` | Identifiant Android et iOS, à conserver pour les mises à jour d’une installation |
+| `EXPO_PUBLIC_APP_NAME` | Nom affiché. Défaut Manhunt |
+| `EXPO_PUBLIC_MAP_PROVIDER` | `openfreemap` par défaut, `maptiler` ou `custom` |
+| `EXPO_PUBLIC_MAPTILER_KEY` | Clé cliente si MapTiler est choisi |
+| `EXPO_PUBLIC_MAP_TILES_URL` | TileJSON pour un fournisseur personnalisé |
+| `EXPO_PUBLIC_MAP_GLYPHS_URL`, `EXPO_PUBLIC_MAP_STYLE_URL`, `EXPO_PUBLIC_MAP_ATTRIBUTION` | Surcharges cartographiques facultatives |
+| `EXPO_PUBLIC_GEOCODER_URL` | Point d’accès compatible Nominatim, facultatif |
+| `EAS_PROJECT_ID`, `EAS_UPDATE_CHANNEL` | Projet et canal Expo pour les builds qui reçoivent des mises à jour à distance |
 
----
+Les variables `EXPO_PUBLIC_*` sont lisibles dans le bundle. Renseignez les mêmes valeurs dans l’environnement EAS du profil choisi si vous compilez avec EAS. Redémarrez Metro après un changement du fichier `.env`. Pour un binaire autonome, inscrivez ces valeurs au moment du build.
 
-## 4. Expo / EAS (compilation des applications)
+## Premier essai
 
-### 4.1 Compte
-https://expo.dev/signup (gratuit). Dans un terminal :
-```bash
-cd apps/mobile
-npx eas-cli@latest login
-npx eas-cli@latest init        # crée le projet sur expo.dev et l'identifiant EAS
-```
-Si `init` propose d'écrire `extra.eas.projectId`, acceptez ; sinon définissez `EAS_PROJECT_ID` (l'identifiant affiché).
-
-### 4.2 Identifiant d'application
-`APP_BUNDLE_ID` doit être identique dans `.env` et dans les variables EAS. Pour iOS il doit être unique dans l'App Store, pour Android dans Google Play.
-
-### 4.3 Variables sur expo.dev
-**expo.dev → projet → Environment variables → Add** (visibilité *Plain text*, environnements *development, preview, production*) : `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_APP_NAME`, `APP_BUNDLE_ID` (+ variables de carte si utilisées). Ou en ligne de commande :
-```bash
-npx eas-cli env:create --name EXPO_PUBLIC_SUPABASE_URL --value https://xxxx.supabase.co --environment development --environment preview --environment production --visibility plaintext
-```
-
----
-
-## 5. Android
-
-Aucun compte payant n'est nécessaire pour jouer entre amis.
-- **Signature** : au premier `eas build -p android`, répondez **Yes** à « Generate a new Android Keystore? » : EAS crée et conserve la clé. (Téléchargez-en une sauvegarde : `npx eas-cli credentials` → Android → *Download keystore*.)
-- **Permissions** déclarées automatiquement : localisation précise/approximative, arrière-plan, service de premier plan (localisation), vibration.
-- **Sur le téléphone** : autoriser l'installation d'applications de sources inconnues pour le navigateur utilisé ; dans l'application, accorder « Toujours autoriser » et **désactiver l'optimisation de batterie** pour l'application (Paramètres → Applications → Projet Traque → Batterie → *Non restreinte*), sinon certains constructeurs coupent le suivi.
-
-## 6. iOS
-
-⚠️ **Décision à prendre** : installer une application sur un iPhone hors App Store exige
-- soit l'**Apple Developer Program (99 $/an)** → builds EAS internes (ad hoc) et TestFlight ;
-- soit un **Mac** avec Xcode et un identifiant Apple gratuit → `npx expo run:ios --device` (installation valable 7 jours).
-
-Avec le programme payant :
-1. https://developer.apple.com/programs → inscription (validation 24–48 h).
-2. `npx eas-cli build -p ios --profile development` → connectez-vous à Apple quand demandé ; EAS crée certificats et profils (répondez **Yes**).
-3. Enregistrez les iPhone de test : `npx eas-cli device:create` (lien à ouvrir sur chaque iPhone), puis relancez le build.
-4. Sur l'iPhone : **Réglages → Confidentialité et sécurité → Mode développeur → activé** (pour les builds de développement).
-5. Dans l'application : autoriser la localisation, puis « Toujours » quand iOS le propose, et activer **Position exacte**.
-
-## 7. Vérification de bout en bout
-1. Compilez et installez la *development build* (DEPLOYMENT_GUIDE.md §1).
-2. `npm run mobile` puis ouvrez l'application → **Commencer → Jouer en invité** → pseudo → écran des autorisations.
-3. **Créer un salon** → choisir une zone → lobby avec code. ✅ Pas de message « Serveur non configuré ».
-
-## Dépannage
-| Symptôme | Solution |
-|----------|----------|
-| « Serveur non configuré » | variables `EXPO_PUBLIC_*` absentes **au moment du build** : corrigez `.env`/EAS puis recompilez (ou relancez `npm run mobile` en développement) |
-| « Le mode invité est désactivé » | étape 1.4 |
-| `Could not find the function public.report_position` | migrations non appliquées (1.3) |
-| Lobby bloqué sur « Reconnexion… » | étape 1.5, migration 0600/0700 |
-| Carte noire sans rues | réseau ou fournisseur de tuiles indisponible ; essayez `EXPO_PUBLIC_MAP_PROVIDER=maptiler` |
-| Position « obsolète » écran éteint | autorisation « Toujours » absente ou optimisation de batterie active (5, 6) |
-| Projet inaccessible après une semaine | projet gratuit en pause : tableau de bord → **Restore project** |
+Ouvrez un [build de développement](DEPLOYMENT_GUIDE.md), connectez-vous en invité et créez un salon. Vérifiez que le fond de carte s’affiche et que le salon reçoit un code. Pour valider le GPS et les canaux privés, poursuivez avec le [test terrain à deux téléphones](TESTING_GUIDE.md#essai-sur-téléphones).
