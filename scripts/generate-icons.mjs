@@ -83,4 +83,6 @@ writeFileSync(`${OUT}/android-icon-background.png`, png(1024, () => [...BG, 255]
 writeFileSync(`${OUT}/android-icon-monochrome.png`, png(1024, emblemAlpha(0.62, true)));
 writeFileSync(`${OUT}/splash-icon.png`, png(512, emblemAlpha(0.9)));
 writeFileSync(`${OUT}/favicon.png`, png(48, emblem(1)));
+// Écran de démarrage natif vide (fond seul) : l'animation de lancement (LaunchIntro) construit l'emblème.
+writeFileSync(`${OUT}/splash-blank.png`, png(64, () => [0, 0, 0, 0]));
 console.log(`Icônes générées dans ${OUT}/`);

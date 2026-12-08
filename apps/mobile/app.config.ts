@@ -115,7 +115,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "@maplibre/maplibre-react-native",
     [
       "expo-splash-screen",
-      { backgroundColor: "#07090A", image: "./assets/splash-icon.png", imageWidth: 160 },
+      { backgroundColor: "#07090A", image: "./assets/splash-blank.png", imageWidth: 64 },
     ],
     [
       "expo-location",

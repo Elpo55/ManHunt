@@ -6,8 +6,9 @@ import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from "@expo-google-fon
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { LaunchIntro } from "../components/LaunchIntro";
 import { ActionSheetProvider, ToastProvider } from "../components/ui";
 import { gameApi } from "../lib/api";
 import { AuthProvider } from "../lib/auth";
@@ -27,6 +28,8 @@ export default function RootLayout() {
     JetBrainsMono_500Medium,
     JetBrainsMono_700Bold,
   });
+  // Animation de lancement, une fois par démarrage, par-dessus l'app qui se charge dessous.
+  const [intro, setIntro] = useState(true);
 
   useEffect(() => {
     if (loaded) void SplashScreen.hideAsync();
@@ -62,6 +65,7 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
             <Stack.Screen name="game/[id]/index" options={{ headerShown: false, gestureEnabled: false }} />
           </Stack>
+          {intro ? <LaunchIntro onDone={() => setIntro(false)} /> : null}
           </ActionSheetProvider>
         </ToastProvider>
       </AuthProvider>
