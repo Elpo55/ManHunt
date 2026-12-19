@@ -326,6 +326,51 @@ describe("spectateurs et communication d'équipe", () => {
     const sv1 = await f.db.as(f1).rpc<Json>("get_spectator_view", { p_game: f.gameId });
     expect(sv1.players.find((x: Json) => x.u === f2.id).lat).toBeTypeOf("number");
   });
+
+  it("un capturé ne reçoit plus les positions ni les événements d'équipe par get_game_view", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 2, config: { spectators: { delay_s: 60 } } });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [f1, f2] = f.fugitives;
+    await place(f.db, f.gameId, h, 0, 0);
+    await place(f.db, f.gameId, f1, 5, 0);
+    await place(f.db, f.gameId, f2, 80, 0);
+    await f.db.as(f2).rpc("team_message", { p_game: f.gameId, p_code: "help" });
+
+    const before = await f.db.as(f1).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(before.allies.map((p: Json) => p.u)).toContain(f2.id);
+    expect(before.events.some((e: Json) => e.s === "fugitive")).toBe(true);
+
+    await f.db.as(h).rpc("attempt_capture", { p_game: f.gameId });
+    expect((await playerRow(f.db, f.gameId, f1)).status).toBe("captured");
+
+    const after = await f.db.as(f1).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(after.allies).toEqual([]);
+    expect(after.enemies).toEqual([]);
+    expect(after.reveals).toEqual([]);
+    expect(after.radar).toBeNull();
+    expect(after.team_topic).toBeNull();
+    expect(after.events.some((e: Json) => e.s === "fugitive")).toBe(false);
+    // La vue différée réservée aux spectateurs reste disponible.
+    expect((await f.db.as(f1).rpc<Json>("get_spectator_view", { p_game: f.gameId })).players.length).toBeGreaterThan(0);
+  });
+
+  it("un capturé perd la lecture directe des tables de son équipe (RLS)", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 2 });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [f1, f2] = f.fugitives;
+    await place(f.db, f.gameId, h, 0, 0);
+    await place(f.db, f.gameId, f1, 5, 0);
+    const teamRows = async (u: TestUser) =>
+      (await f.db.as(u).query<{ user_id: string }>(`select user_id from public.player_states where game_id = $1`, [f.gameId]))
+        .map((r) => r.user_id)
+        .sort();
+    expect(await teamRows(f1)).toEqual([f1.id, f2.id].sort());
+    await f.db.as(h).rpc("attempt_capture", { p_game: f.gameId });
+    expect((await playerRow(f.db, f.gameId, f1)).status).toBe("captured");
+    expect(await teamRows(f1)).toEqual([f1.id]);
+  });
 });
 
 describe("sécurité dans le monde réel", () => {
