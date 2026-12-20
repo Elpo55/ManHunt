@@ -77,7 +77,6 @@ describe("confidentialité des événements de position", () => {
       JSON.stringify({ u: h.id, ...pos }),
       h.id,
     ]);
-    // Pendant la partie, l'adversaire ne lit pas ces données.
     expect((await f.db.as(fu).query(`select 1 from public.player_states where game_id = $1 and user_id = $2`, [f.gameId, h.id]))).toHaveLength(0);
 
     await f.db.as(f.host).rpc("abort_game", { p_game: f.gameId });
@@ -92,16 +91,14 @@ describe("confidentialité des événements de position", () => {
         ])
       )[0].enemy_view,
     });
-    // Après la partie, ces copies restent lisibles...
     const before = await derived();
     expect(before.radar).toBeGreaterThan(0);
     expect(before.ability).toBeGreaterThan(0);
     expect(before.enemyView).not.toBeNull();
 
-    // ...mais pas au-delà de la fenêtre de 24 h.
     await f.db.advance(23 * 3600_000);
     await f.db.sql(`select private.cleanup()`);
-    expect((await derived()).radar).toBeGreaterThan(0);
+    expect(await derived()).toEqual(before);
     await f.db.advance(2 * 3600_000);
     await f.db.sql(`select private.cleanup()`);
     expect(await derived()).toEqual({ radar: 0, ability: 0, enemyView: null });

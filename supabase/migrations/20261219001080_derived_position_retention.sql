@@ -1,17 +1,3 @@
--- =============================================================================
--- 1070 — Rétention des données de position dérivées
---
--- Problème : la purge à 24 h effaçait les positions brutes et les événements
--- porteurs de position, mais pas leurs copies conservées dans
--- player_states.enemy_view, radar_pulses.payload et ability_usage.result.
--- Ces tables restent lisibles après la partie (RLS) : les positions
--- approximatives des adversaires survivaient donc indéfiniment à la promesse
--- « positions effacées 24 h après la partie ».
---
--- Après cette migration, ces copies sont effacées en même temps que les
--- positions dont elles dérivent.
--- =============================================================================
-
 create or replace function private.cleanup()
 returns jsonb
 language plpgsql
@@ -34,7 +20,6 @@ begin
   delete from private.player_positions p using public.games g
    where p.game_id = g.id and g.phase = 'finished' and g.ended_at < private.now_() - interval '24 hours';
 
-  -- Copies dérivées des positions, lisibles après la partie : même rétention.
   update public.player_states ps set enemy_view = null
     from public.games g
    where ps.game_id = g.id and ps.enemy_view is not null
