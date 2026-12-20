@@ -185,6 +185,14 @@ describe("modes de jeu", () => {
     expect(vh.ext.misterx.last.u).toBe(mx.id);
     const vm = await f.db.as(mx).rpc<Json>("get_game_view", { p_game: f.gameId });
     expect(vm.ext.misterx.last).toBeNull();
+
+    await f.db.as(f.hunters[1]).rpc("leave_game", { p_game: f.gameId });
+    const spectator = await f.db.as(f.hunters[1]).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(spectator.me.status).toBe("abandoned");
+    expect(spectator.ext.misterx.last).toBeNull();
+    expect(spectator.events.some((e: Json) => e.s === "hunter")).toBe(false);
+    const active = await f.db.as(f.hunters[0]).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(active.ext.misterx.last.u).toBe(mx.id);
   });
 });
 
@@ -349,9 +357,9 @@ describe("spectateurs et communication d'équipe", () => {
     expect(after.enemies).toEqual([]);
     expect(after.reveals).toEqual([]);
     expect(after.radar).toBeNull();
+    expect(after.game.radar_state).toEqual({});
     expect(after.team_topic).toBeNull();
     expect(after.events.some((e: Json) => e.s === "fugitive")).toBe(false);
-    // La vue différée réservée aux spectateurs reste disponible.
     expect((await f.db.as(f1).rpc<Json>("get_spectator_view", { p_game: f.gameId })).players.length).toBeGreaterThan(0);
   });
 

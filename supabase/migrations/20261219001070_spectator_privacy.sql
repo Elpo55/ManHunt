@@ -1,25 +1,3 @@
--- =============================================================================
--- 1070 — Spectateurs : un joueur capturé ou parti ne reçoit plus les données
---        de son équipe en direct.
---
--- Un joueur capturé (ou ayant quitté la partie) est traité comme spectateur :
--- le topic Realtime de son équipe est renouvelé, team_message refuse ses
--- envois, et l'écran de jeu n'affiche que la vue différée (get_spectator_view,
--- « aucune information exploitable en direct »).
---
--- Deux accès restaient ouverts pendant la partie :
---   * get_game_view (security definer) renvoyait les positions des coéquipiers,
---     celles des adversaires déjà révélées, les résultats radar et les
---     événements du flux d'équipe ;
---   * la politique de lecture de game_events (et des autres tables d'équipe)
---     s'appuyait sur private.my_team(), qui ignore le statut du joueur.
---
--- Cette migration ferme les deux. Après la fin de partie, rien ne change : les
--- politiques existantes ouvrent déjà les données de la partie terminée.
--- =============================================================================
-
--- L'équipe n'est visible que tant que le joueur est actif (ou une fois la
--- partie terminée). Un spectateur garde l'accès à sa propre personne.
 create or replace function private.my_team(p_game uuid)
 returns text
 language sql
@@ -34,9 +12,6 @@ as $$
      and (ps.status = 'active' or g.phase = 'finished')
 $$;
 
--- Vue de partie : un spectateur ne reçoit que les événements publics et ceux
--- de son flux personnel. Les positions différées passent par
--- get_spectator_view, jamais par cette RPC.
 create or replace function public.get_game_view(p_game uuid)
 returns jsonb
 language plpgsql
@@ -46,11 +21,13 @@ as $$
 declare
   v_view jsonb := private.game_view_base(p_game);
   v_me jsonb := v_view -> 'me';
+  v_ext jsonb := private.game_extras(p_game);
   v_spectator boolean := coalesce(v_me ->> 'status', 'active') <> 'active'
                          and coalesce(v_view -> 'game' ->> 'phase', '') <> 'finished';
 begin
   if v_spectator then
-    v_view := v_view || jsonb_build_object(
+    v_ext := jsonb_set(v_ext, '{misterx,last}', 'null'::jsonb, false);
+    v_view := jsonb_set(v_view, '{game,radar_state}', '{}'::jsonb, false) || jsonb_build_object(
       'allies', '[]'::jsonb,
       'enemies', '[]'::jsonb,
       'reveals', '[]'::jsonb,
@@ -62,7 +39,7 @@ begin
   end if;
   return v_view || jsonb_build_object(
     'team_topic', case when v_spectator then null else private.team_topic(p_game, v_me ->> 'team') end,
-    'ext', private.game_extras(p_game));
+    'ext', v_ext);
 end;
 $$;
 
