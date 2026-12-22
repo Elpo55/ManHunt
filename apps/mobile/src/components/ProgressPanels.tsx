@@ -21,7 +21,7 @@ export function ProgressPanels() {
       api.myStats().then(setStats).catch(() => undefined);
       api
         .myNotices()
-        .then((list) => setNotices(list.filter((n) => !n.revoked && (n.kind === "warning" || (n.ends_at ?? 0) > Date.now()))))
+        .then((list) => setNotices(list.filter((n) => !n.revoked && (n.kind !== "suspension" || (n.ends_at ?? 0) > Date.now()))))
         .catch(() => undefined);
     }, []),
   );
