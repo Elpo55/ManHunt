@@ -56,6 +56,54 @@ describe("confidentialité des événements de position", () => {
     expect(rest).toHaveLength(1);
   });
 
+  it("efface les copies dérivées des positions 24 h après la partie", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 1 });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [fu] = f.fugitives;
+    const pos = { lat: 48.8556, lng: 2.2986 };
+    await f.db.sql(
+      `insert into public.radar_pulses (game_id, team, pulse_index, kind, precision, payload, expires_at)
+       values ($1, 'hunter', 4242, 'manual', 'zone', $2::jsonb, private.now_())`,
+      [f.gameId, JSON.stringify({ contacts: [pos] })],
+    );
+    await f.db.sql(
+      `insert into public.ability_usage (game_id, user_id, team, ability_key, result)
+       values ($1, $2, 'hunter', 'scan', $3::jsonb)`,
+      [f.gameId, h.id, JSON.stringify({ center: pos })],
+    );
+    await f.db.sql(`update public.player_states set enemy_view = $2::jsonb where game_id = $1 and user_id = $3`, [
+      f.gameId,
+      JSON.stringify({ u: h.id, ...pos }),
+      h.id,
+    ]);
+    expect((await f.db.as(fu).query(`select 1 from public.player_states where game_id = $1 and user_id = $2`, [f.gameId, h.id]))).toHaveLength(0);
+
+    await f.db.as(f.host).rpc("abort_game", { p_game: f.gameId });
+
+    const derived = async () => ({
+      radar: (await f.db.as(fu).query(`select 1 from public.radar_pulses where game_id = $1`, [f.gameId])).length,
+      ability: (await f.db.as(fu).query(`select 1 from public.ability_usage where game_id = $1`, [f.gameId])).length,
+      enemyView: (
+        await f.db.as(fu).query<{ enemy_view: unknown }>(`select enemy_view from public.player_states where game_id = $1 and user_id = $2`, [
+          f.gameId,
+          h.id,
+        ])
+      )[0].enemy_view,
+    });
+    const before = await derived();
+    expect(before.radar).toBeGreaterThan(0);
+    expect(before.ability).toBeGreaterThan(0);
+    expect(before.enemyView).not.toBeNull();
+
+    await f.db.advance(23 * 3600_000);
+    await f.db.sql(`select private.cleanup()`);
+    expect(await derived()).toEqual(before);
+    await f.db.advance(2 * 3600_000);
+    await f.db.sql(`select private.cleanup()`);
+    expect(await derived()).toEqual({ radar: 0, ability: 0, enemyView: null });
+  });
+
   it("l'arrêt de sécurité efface aussi les événements de position du joueur", async () => {
     const f = await setupGame({ hunters: 2, fugitives: 1 });
     await skipPreparation(f);
