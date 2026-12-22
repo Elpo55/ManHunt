@@ -185,6 +185,14 @@ describe("modes de jeu", () => {
     expect(vh.ext.misterx.last.u).toBe(mx.id);
     const vm = await f.db.as(mx).rpc<Json>("get_game_view", { p_game: f.gameId });
     expect(vm.ext.misterx.last).toBeNull();
+
+    await f.db.as(f.hunters[1]).rpc("leave_game", { p_game: f.gameId });
+    const spectator = await f.db.as(f.hunters[1]).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(spectator.me.status).toBe("abandoned");
+    expect(spectator.ext.misterx.last).toBeNull();
+    expect(spectator.events.some((e: Json) => e.s === "hunter")).toBe(false);
+    const active = await f.db.as(f.hunters[0]).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(active.ext.misterx.last.u).toBe(mx.id);
   });
 });
 
@@ -325,6 +333,51 @@ describe("spectateurs et communication d'équipe", () => {
     await keepAlive(f.db, f.gameId);
     const sv1 = await f.db.as(f1).rpc<Json>("get_spectator_view", { p_game: f.gameId });
     expect(sv1.players.find((x: Json) => x.u === f2.id).lat).toBeTypeOf("number");
+  });
+
+  it("un capturé ne reçoit plus les positions ni les événements d'équipe par get_game_view", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 2, config: { spectators: { delay_s: 60 } } });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [f1, f2] = f.fugitives;
+    await place(f.db, f.gameId, h, 0, 0);
+    await place(f.db, f.gameId, f1, 5, 0);
+    await place(f.db, f.gameId, f2, 80, 0);
+    await f.db.as(f2).rpc("team_message", { p_game: f.gameId, p_code: "help" });
+
+    const before = await f.db.as(f1).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(before.allies.map((p: Json) => p.u)).toContain(f2.id);
+    expect(before.events.some((e: Json) => e.s === "fugitive")).toBe(true);
+
+    await f.db.as(h).rpc("attempt_capture", { p_game: f.gameId });
+    expect((await playerRow(f.db, f.gameId, f1)).status).toBe("captured");
+
+    const after = await f.db.as(f1).rpc<Json>("get_game_view", { p_game: f.gameId });
+    expect(after.allies).toEqual([]);
+    expect(after.enemies).toEqual([]);
+    expect(after.reveals).toEqual([]);
+    expect(after.radar).toBeNull();
+    expect(after.game.radar_state).toEqual({});
+    expect(after.team_topic).toBeNull();
+    expect(after.events.some((e: Json) => e.s === "fugitive")).toBe(false);
+    expect((await f.db.as(f1).rpc<Json>("get_spectator_view", { p_game: f.gameId })).players.length).toBeGreaterThan(0);
+  });
+
+  it("un capturé perd la lecture directe des tables de son équipe (RLS)", async () => {
+    const f = await setupGame({ hunters: 1, fugitives: 2 });
+    await skipPreparation(f);
+    const [h] = f.hunters;
+    const [f1, f2] = f.fugitives;
+    await place(f.db, f.gameId, h, 0, 0);
+    await place(f.db, f.gameId, f1, 5, 0);
+    const teamRows = async (u: TestUser) =>
+      (await f.db.as(u).query<{ user_id: string }>(`select user_id from public.player_states where game_id = $1`, [f.gameId]))
+        .map((r) => r.user_id)
+        .sort();
+    expect(await teamRows(f1)).toEqual([f1.id, f2.id].sort());
+    await f.db.as(h).rpc("attempt_capture", { p_game: f.gameId });
+    expect((await playerRow(f.db, f.gameId, f1)).status).toBe("captured");
+    expect(await teamRows(f1)).toEqual([f1.id]);
   });
 });
 
